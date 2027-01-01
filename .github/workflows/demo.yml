@@ -66,3 +66,20 @@ jobs:
           node-version: '20'
       - name: Run the comment tests (fake GitHub API)
         run: node --test test-comment.mjs
+
+  vscode-extension:
+    name: VS Code extension compiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install and compile
+        working-directory: vscode
+        run: |
+          npm install --no-audit --no-fund
+          npm run compile
+      - name: Run the extension tests
+        working-directory: vscode
+        run: node --test out/test/audit.test.js
