@@ -185,8 +185,11 @@ async function audit(url, options) {
         stops.push({ order: index + 1, end: true });
         break;
       }
-      if (seen.has(info.selector)) {
-        const first = seen.get(info.selector);
+      // A trap means the same control came back, not merely the same CSS path: two
+      // sibling lists can produce an identical path for different buttons.
+      const stopKey = `${info.selector}|${info.name}|${info.rect.x},${info.rect.y}`;
+      if (seen.has(stopKey)) {
+        const first = seen.get(stopKey);
         findings.push({
           level: 'error',
           rule: 'focus-trap',
@@ -197,7 +200,7 @@ async function audit(url, options) {
         stops.push({ order: index + 1, ...info, repeated: true });
         break;
       }
-      seen.set(info.selector, index);
+      seen.set(stopKey, index);
 
       const styles = await page.evaluate(`(() => {
         const el = document.activeElement;
@@ -383,7 +386,7 @@ async function audit(url, options) {
 
     return {
       tool: 'focus-audit',
-      version: '1.5.0',
+      version: '1.5.1',
       url,
       startedAt,
       finishedAt: new Date().toISOString(),
