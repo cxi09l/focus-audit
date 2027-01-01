@@ -1,0 +1,69 @@
+{
+  "name": "focus-audit-vscode",
+  "displayName": "Focus Audit",
+  "description": "Audit keyboard focus in the page you are working on: traps, invisible focus, missing focus rings, positive tabindex, skip links and RTL reading order.",
+  "version": "0.1.0",
+  "publisher": "cxi09l",
+  "license": "MIT",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Linters", "Testing", "Other"],
+  "keywords": ["accessibility", "a11y", "keyboard", "focus", "wcag", "rtl"],
+  "repository": { "type": "git", "url": "https://github.com/cxi09l/focus-audit" },
+  "icon": "icon.png",
+  "main": "./out/extension.js",
+  "activationEvents": ["onCommand:focusAudit.auditUrl", "onCommand:focusAudit.auditFile"],
+  "contributes": {
+    "commands": [
+      { "command": "focusAudit.auditUrl", "title": "Focus Audit: Audit a URL" },
+      { "command": "focusAudit.auditFile", "title": "Focus Audit: Audit this HTML file" },
+      { "command": "focusAudit.openReport", "title": "Focus Audit: Open the last HTML report" },
+      { "command": "focusAudit.clear", "title": "Focus Audit: Clear findings" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "focusAudit.auditFile", "when": "resourceLangId == html", "group": "navigation" }
+      ],
+      "explorer/context": [
+        { "command": "focusAudit.auditFile", "when": "resourceExtname == .html", "group": "navigation" }
+      ]
+    },
+    "configuration": {
+      "title": "Focus Audit",
+      "properties": {
+        "focusAudit.maxStops": {
+          "type": "number",
+          "default": 60,
+          "markdownDescription": "How many Tab presses to try before stopping."
+        },
+        "focusAudit.failOn": {
+          "type": "string",
+          "enum": ["error", "warning", "none"],
+          "default": "none",
+          "description": "Exit level for the CLI. The extension reads the report either way; this only matters if you also run the tool in CI."
+        },
+        "focusAudit.command": {
+          "type": "string",
+          "default": "npx",
+          "markdownDescription": "Command used to run the audit. Defaults to `npx`, which fetches the published tool. Point it at a local checkout if you have one."
+        },
+        "focusAudit.commandArgs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["-y", "--package", "github:cxi09l/focus-audit", "focus-audit"],
+          "description": "Arguments placed before the target. Change these if focusAudit.command points at a local focus-audit.mjs."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -p . -w",
+    "test": "npm run compile && node --test out/test/*.test.js",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.6.0"
+  }
+}
