@@ -22,7 +22,7 @@ import { z } from 'zod';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(here, '..', 'focus-audit.mjs');
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const MAX_STOPS_DEFAULT = 60;
 const RUN_TIMEOUT_MS = 180_000;
 
@@ -249,6 +249,8 @@ server.registerTool(
         'no-focus-indicator',
         'positive-tabindex',
         'skip-link-missing',
+        'reading-order-reversed',
+        'rtl-skip-link-side',
         'not-all-reached',
         'iframes-not-audited',
         'page-status',
@@ -338,6 +340,34 @@ const GUIDES = {
     '  .skip { position:absolute; left:-9999px } .skip:focus { left:8px; top:8px }',
     '- Point it at the main landmark id and make sure that element has tabindex="-1" so focus moves.',
     '- Single-page apps: after routing, move focus to the main heading, not to the body.',
+  ].join('\n'),
+
+  'reading-order-reversed': [
+    'reading-order-reversed (WCAG 2.4.3 Focus Order, Level A)',
+    '',
+    'A row of controls is tabbed in the opposite direction to the reading order: left to right in a',
+    'right-to-left page, or right to left in a left-to-right page. The layout was flipped without',
+    'flipping the DOM.',
+    '',
+    'Fixes:',
+    '- In RTL, let the normal flex or grid flow lay the row out; do not add flex-direction: row-reverse',
+    '  or float rules copied from an LTR template.',
+    '- Reorder the DOM to the reading order and let CSS place it, instead of using order, direction or',
+    '  absolute positions to move items around.',
+    '- If a specific row must stay LTR (a code sample, a numeric stepper), set dir="ltr" on that row so',
+    '  the direction is explicit rather than accidental.',
+  ].join('\n'),
+
+  'rtl-skip-link-side': [
+    'rtl-skip-link-side (WCAG 2.4.1 Bypass Blocks, Level A)',
+    '',
+    'The skip link sits on the left edge of a right-to-left page, so it appears at the end of the line',
+    'rather than where the reader starts.',
+    '',
+    'Fixes:',
+    '- Position the skip link with inset-inline-start instead of left, so it follows the page direction.',
+    '- Or place it with right: 8px in RTL stylesheets and left: 8px in LTR ones.',
+    '- Keep the same rule for anything else pinned to a side: close buttons, back links, floating actions.',
   ].join('\n'),
 
   'not-all-reached': [
