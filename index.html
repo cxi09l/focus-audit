@@ -72,7 +72,7 @@ footer a{color:var(--dim)}
   <section class="hero" style="border:0">
     <p class="eyebrow">KEYBOARD ACCESSIBILITY / OPEN SOURCE / MIT</p>
     <h1>See what your keyboard users <em>see</em>.</h1>
-    <p class="lede">Focus Audit drives your page in a real browser, tabs through it, and reports what an automated scanner cannot: the actual focus order, traps, invisible focus, positive tabindex and missing skip links. One command, an HTML report, an exit code for CI.</p>
+    <p class="lede">Focus Audit drives your page in a real browser, tabs through it, and reports what an automated scanner cannot: the actual focus order, traps, invisible focus, positive tabindex, missing skip links, and rows that are tabbed against the reading direction in Arabic and other RTL pages. One command, an HTML report, an exit code for CI.</p>
     <div class="cta">
       <a class="btn" href="fixtures/bad.html" target="_blank" rel="noreferrer">Tab through a broken page ↗</a>
       <a class="btn ghost" href="sample-report.html" target="_blank" rel="noreferrer">Read its report ↗</a>
@@ -82,13 +82,14 @@ footer a{color:var(--dim)}
 
   <section id="checks">
     <h2>The checks that get left to a human</h2>
-    <p class="sub">Rule checkers test what can be expressed as a rule on one element. Focus is a sequence, so it needs a browser that actually presses Tab. These are the five things this tool looks at.</p>
+    <p class="sub">Rule checkers test what can be expressed as a rule on one element. Focus is a sequence, so it needs a browser that actually presses Tab. These are the six things this tool looks at.</p>
     <div class="rules">
       <div class="rule"><b>Focus order</b><p>The full Tab sequence, with the name and selector of every stop, so you can see where the order stops matching the page.</p><span>WCAG 2.4.3 Focus Order · Level A</span></div>
       <div class="rule"><b>Focus traps</b><p>Detects Tab cycling inside a control loop, and names the loop, so keyboard users are never stuck inside a menu or a dialog.</p><span>WCAG 2.1.2 No Keyboard Trap · Level A</span></div>
       <div class="rule"><b>Invisible focus</b><p>Flags a stop that is off-screen, zero-sized, hidden or transparent: focus moved, but the user cannot see where.</p><span>WCAG 2.4.7 Focus Visible · Level AA</span></div>
       <div class="rule"><b>Focus indicator</b><p>Compares the focused and unfocused style of every stop, and reports controls where nothing changed at all.</p><span>WCAG 2.4.7 Focus Visible · Level AA</span></div>
       <div class="rule"><b>Skip link &amp; tabindex</b><p>Checks that the first stop skips the navigation, and lists any positive tabindex that pulls controls out of document order.</p><span>WCAG 2.4.1 Bypass Blocks · 2.4.3</span></div>
+      <div class="rule"><b>RTL reading order</b><p>In a right-to-left page, checks that a row is tabbed the way it is read, and that the skip link sits on the right edge and not the left.</p><span>WCAG 2.4.3 · 2.4.1</span></div>
     </div>
   </section>
 
