@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Styled radio group — Focus Audit fixture</title>
+<style>
+  :root { color-scheme: light }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #111; background: #fff; padding: 24px }
+  .group { display: flex; gap: 8px }
+  .group label { position: relative; padding: 8px 14px; border: 1px solid #bbb; border-radius: 6px; background: #f4f4f4; cursor: pointer }
+  /* the input itself is invisible: the label is what the user sees */
+  .group input { position: absolute; opacity: 0; width: 0; height: 0 }
+  .group label:focus-within { outline: 3px solid #1f4e79; outline-offset: 2px }
+  .group input:checked + span { font-weight: 700 }
+  .skip { position: absolute; left: 8px; top: -60px; background: #111; color: #fff; padding: 8px 12px; border-radius: 6px; text-decoration: none; transition: top .15s }
+  .skip:focus { top: 8px }
+  button { margin-top: 16px; padding: 8px 14px; border: 1px solid #bbb; border-radius: 6px; font: inherit }
+  button:focus-visible { outline: 3px solid #1f4e79; outline-offset: 2px }
+</style>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to main content</a>
+  <main id="main" tabindex="-1">
+    <h1>Chart type</h1>
+    <div class="group" role="radiogroup" aria-label="Chart type">
+      <label><input type="radio" name="chart" value="1d" checked><span>1D</span></label>
+      <label><input type="radio" name="chart" value="2d"><span>2D</span></label>
+      <label><input type="radio" name="chart" value="3d"><span>3D</span></label>
+    </div>
+    <button type="button">Apply</button>
+  </main>
+</body>
+</html>
