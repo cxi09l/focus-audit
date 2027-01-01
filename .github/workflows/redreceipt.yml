@@ -1,4 +1,5 @@
 name: RedReceipt (shadow)
+# Re-run with redreceipt 0.2.1: a root-level test.mjs now counts as a test file.
 
 # Shadow mode: a receipt on every pull request, never a blocker.
 # Read-only job, no secrets. The ephemeral runner is the boundary because
