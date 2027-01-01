@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warnings only — Focus Audit fixture</title>
+<style>
+  body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#16202a;background:#fbfcfd}
+  header,main{max-width:720px;margin:auto;padding:18px 22px}
+  :focus-visible{outline:3px solid #1a5fd0;outline-offset:2px}
+</style>
+</head>
+<body>
+<header><nav aria-label="Main"><a href="#a">Dashboard</a> <a href="#b">Invoices</a></nav></header>
+<main id="main" tabindex="-1">
+  <h1>Warnings only</h1>
+  <p>No skip link, and one control is pulled out of order, but every focus indicator is visible.</p>
+  <p><button type="button" id="normal">Normal</button> <button type="button" tabindex="2" id="pulled">Pulled forward</button></p>
+</main>
+</body>
+</html>
