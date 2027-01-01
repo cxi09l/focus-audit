@@ -1,0 +1,122 @@
+# Focus Audit
+
+**See what your keyboard users see.** Focus Audit drives a page in a real browser, presses Tab through it, and reports the things automated accessibility scanners leave to a human: the actual focus order, focus traps, invisible focus, positive `tabindex`, and a missing skip link.
+
+```
+npx github:cxi09l/focus-audit https://example.com --html report.html
+```
+
+No account, no service, no upload. The page loads in your own headless Chrome and the report is a single HTML file you can open, attach to a ticket or keep as an artifact.
+
+## Why this exists
+
+Rule checkers test what can be written as a rule about one element. Focus is a *sequence*, so axe, pa11y and Lighthouse all stop at the edge of it and tell you to test by hand. That hand test is the one teams skip, and it is the one a keyboard user feels first: a control pulled out of order by `tabindex="1"`, a modal that swallows Tab, a focus ring deleted by a CSS reset.
+
+WCAG asks for exactly these things, at Level A and AA:
+
+| Check | What the tool reports | WCAG |
+| --- | --- | --- |
+| Focus order | Every Tab stop with its name, selector and position | 2.4.3 Focus Order (A) |
+| Focus traps | A Tab sequence that cycles inside a loop, with the loop named | 2.1.2 No Keyboard Trap (A) |
+| Invisible focus | A stop that is off-screen, zero-sized, hidden or transparent | 2.4.7 Focus Visible (AA) |
+| Focus indicator | Controls whose style does not change at all when focused | 2.4.7 Focus Visible (AA) |
+| Skip link | Whether the first stop jumps to the main content | 2.4.1 Bypass Blocks (A) |
+| Positive tabindex | Controls forced out of document order | 2.4.3 Focus Order (A) |
+
+## Quick start
+
+```bash
+# needs Node 20+ and Chrome or Chromium on the machine
+npx github:cxi09l/focus-audit https://example.com --html report.html
+
+# a local file works too
+npx github:cxi09l/focus-audit ./dist/index.html --html report.html
+
+# fail the run on warnings as well as errors
+npx github:cxi09l/focus-audit https://staging.example.com --fail-on warning
+```
+
+From a clone:
+
+```bash
+git clone https://github.com/cxi09l/focus-audit
+cd focus-audit
+npm install            # playwright-core only, no browser download
+node focus-audit.mjs fixtures/bad.html --html report.html
+```
+
+If Chrome is somewhere unusual, set `CHROME_PATH`. The tool looks for `CHROME_PATH`, then the usual Chrome and Chromium locations on macOS, Linux and Windows, then the browser Playwright installed.
+
+## What a report looks like
+
+Open [`sample-report.html`](sample-report.html) in the repo, or the live copy on the project page. It is generated from `fixtures/bad.html`, a deliberately broken page with a trap, an off-screen link, a deleted focus ring, `tabindex="1"` and no skip link. Each finding carries its rule, its explanation and the selector to fix.
+
+The console output is the short version:
+
+```
+Focus audit: file:///…/fixtures/bad.html
+  stops: 10 · focusable in DOM: 12 · errors: 2 · warnings: 3
+   1. Filter — #first [no indicator, tabindex=1]
+   …
+  ERROR invisible-focus: Focus lands on a control that cannot be seen …
+  ERROR focus-trap: Tab cycled back to this control after 2 stops …
+```
+
+## In CI
+
+```yaml
+# .github/workflows/focus.yml
+jobs:
+  focus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cxi09l/focus-audit@v1
+        with:
+          url: https://staging.example.com
+          fail-on: warning
+          report: focus-report.html
+```
+
+The action writes the HTML and JSON reports to the workspace and exits non-zero at the level you choose, so the job fails with the reason attached. Upload `focus-report.html` as an artifact to read it from the run.
+
+## Options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--max-stops N` | `60` | How many Tab presses to try before stopping |
+| `--json FILE` | – | Write the raw result as JSON |
+| `--html FILE` | – | Write the self-contained HTML report |
+| `--fail-on LEVEL` | `error` | `error`, `warning` or `none` |
+| `--timeout MS` | `30000` | Page load timeout |
+| `--quiet` | off | Print findings only, not every stop |
+
+Exit codes: `0` clean at the chosen level, `1` findings at that level, `2` the tool could not run (bad option, no browser, page failed to load).
+
+## How it works
+
+1. Load the URL in headless Chromium at 1280×900.
+2. Press Tab, one stop at a time, and describe the focused element: tag, role, accessible name, selector, position, computed visibility.
+3. At each stop, read the computed style, blur, read it again, and re-focus. If nothing changed, there is no visible focus indicator.
+4. If a selector repeats, Tab is cycling: report the trap and stop.
+5. Compare the number of stops with the number of focusable elements in the document, and say when the run did not reach them all.
+
+Nothing is clicked and nothing is submitted, so the run reflects the page as it loads. That is the honest scope of the tool, not a limitation to hide: a flow behind a click needs its own audit.
+
+## Limits
+
+- Focus inside iframes is not followed; the report counts the frames it skipped.
+- The focus-indicator check is a heuristic. Indicators drawn with pseudo-elements or canvas can be missed, and the report says so rather than guessing.
+- One browser, one viewport, one load. Dynamic content can change the order between runs.
+- It is not a replacement for axe or for testing with a real screen reader. It covers the sequence those tools leave to you.
+
+## Development
+
+```bash
+npm install
+npm test          # runs the CLI against four fixtures with node:test
+```
+
+`test.mjs` runs the CLI as a subprocess against the four pages in `fixtures/`. The fixtures are the contract: `good.html` must stay clean, `bad.html` must keep producing exactly the five findings the tests assert, `custom-focus.html` proves the indicator heuristic does not fire on a valid custom style, and `warnings.html` keeps `--fail-on` honest.
+
+MIT licensed. Issues and pull requests are welcome.
