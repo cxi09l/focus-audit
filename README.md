@@ -57,6 +57,8 @@ If Chrome is somewhere unusual, set `CHROME_PATH`. The tool looks for `CHROME_PA
 
 Open [`sample-report.html`](sample-report.html) in the repo, or the live copy on the project page. It is generated from `fixtures/bad.html`, a deliberately broken page with a trap, an off-screen link, a deleted focus ring, `tabindex="1"` and no skip link. Each finding carries its rule, its explanation and the selector to fix.
 
+The report also shows the page itself: a screenshot taken in the same run, with every problem marked on the control that has it, numbered, and a legend that says what each number means. A control that has no visible box because it was moved off-screen gets a pinned marker at the edge instead, so it is still findable. `--no-shot` turns the screenshot off.
+
 The console output is the short version:
 
 ```
@@ -113,7 +115,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cxi09l/focus-audit@v1.2.0
+      - uses: cxi09l/focus-audit@v1.3.0
         with:
           url: https://staging.example.com
           fail-on: error
@@ -136,6 +138,7 @@ The action writes the HTML and JSON reports to the workspace, so upload `focus-r
 | `--fail-on LEVEL` | `error` | `error`, `warning` or `none` |
 | `--timeout MS` | `30000` | Page load timeout |
 | `--quiet` | off | Print findings only, not every stop |
+| `--no-shot` | off | Do not embed a page screenshot in the HTML report |
 
 Exit codes: `0` clean at the chosen level, `1` findings at that level, `2` the tool could not run (bad option, no browser, page failed to load).
 
