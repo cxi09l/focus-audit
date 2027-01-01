@@ -22,7 +22,7 @@ import { z } from 'zod';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(here, '..', 'focus-audit.mjs');
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const MAX_STOPS_DEFAULT = 60;
 const RUN_TIMEOUT_MS = 180_000;
 
@@ -254,6 +254,8 @@ server.registerTool(
         'not-all-reached',
         'iframes-not-audited',
         'focus-sentinels',
+        'labelled-hidden-input',
+        'tab-stopped',
         'page-status',
       ]).describe('The rule name from an audit finding'),
     },
@@ -399,6 +401,29 @@ const GUIDES = {
     '',
     'Worth a look only if the number is large or they appear outside a dialog: then a component may',
     'be leaving stray tabindex="0" elements behind.',
+  ].join('\n'),
+
+  'tab-stopped': [
+    'tab-stopped (check by hand, WCAG 2.1.2 No Keyboard Trap)',
+    '',
+    'Tab did not move focus at this control, so the run stopped. Two causes:',
+    '',
+    '- The page ran out of focusable controls. Nothing to fix; the sequence simply ended here.',
+    '- A script holds focus: a keydown handler that calls preventDefault on Tab and re-focuses the',
+    '  same element. That is a keyboard trap. Let Tab through, or move focus to the next control.',
+    '',
+    'Press Tab once yourself to tell which one it is before changing anything.',
+  ].join('\n'),
+
+  'labelled-hidden-input': [
+    'labelled-hidden-input (not a bug)',
+    '',
+    'The control is invisible on purpose: a radio or checkbox with opacity 0 inside a styled label.',
+    'Focus lands on it and the label shows the focus ring, which is the intended pattern for custom',
+    'radio groups and switches.',
+    '',
+    'Worth a look only if the label does not actually show a focus ring: then add',
+    '`:focus-within` styling to the label, or make the input itself visible.',
   ].join('\n'),
 
   'page-status': [
