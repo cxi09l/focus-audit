@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bad example — Focus Audit fixture</title>
+<style>
+  body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#16202a;background:#fbfcfd}
+  header,main,footer{max-width:760px;margin:auto;padding:18px 22px}
+  a,button{font:inherit}
+  /* No focus style at all: outline removed and nothing added. */
+  a:focus,button:focus,input:focus{outline:none}
+  .invisible-focus{position:absolute;left:-9999px;top:0}
+  .menu{display:flex;gap:8px}
+  .card{border:1px solid #ccd6e0;border-radius:10px;padding:14px;margin:14px 0}
+</style>
+</head>
+<body>
+<header>
+  <nav aria-label="Main" class="menu">
+    <a href="#one">Dashboard</a>
+    <a href="#two">Invoices</a>
+    <button type="button" id="menu-open">Menu</button>
+  </nav>
+</header>
+<main>
+  <h1>Invoices</h1>
+  <p>This page has no skip link, so keyboard users tab through the whole navigation first.</p>
+  <p><a href="#one" class="invisible-focus">Hidden but focusable</a></p>
+  <div class="card">
+    <p><input id="search" type="search" placeholder="Search invoices" aria-label="Search invoices"></p>
+    <p><button type="button" tabindex="3" id="later">Sort by date</button> <button type="button" tabindex="1" id="first">Filter</button></p>
+  </div>
+  <div id="trap" role="group" aria-label="Locked menu" style="border:1px dashed #a33;padding:10px;margin:14px 0">
+    <p>This panel traps Tab between its two buttons.</p>
+    <button type="button" id="trap-a">Trap A</button>
+    <button type="button" id="trap-b">Trap B</button>
+  </div>
+  <p><a href="#three">Statement</a> <button type="button" id="export">Export</button></p>
+</main>
+<footer><p>Footer link <a href="#one">Top</a></p></footer>
+<script>
+  const a = document.getElementById('trap-a');
+  const b = document.getElementById('trap-b');
+  const inside = (el) => el === a || el === b;
+  document.getElementById('trap').addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    if (!inside(document.activeElement)) return;
+    event.preventDefault();
+    (document.activeElement === a ? b : a).focus();
+  });
+</script>
+</body>
+</html>
