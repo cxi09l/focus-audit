@@ -16,3 +16,5 @@ jobs:
           url: https://cxi09l.github.io/focus-audit/fixtures/bad.html
           fail-on: error
           report: focus-report.html
+
+# second push: the comment should be updated, not duplicated
