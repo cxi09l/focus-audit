@@ -117,6 +117,31 @@ test('a clean page gets no marker section at all', async () => {
   assert.doesNotMatch(html, /data:image\/png;base64/, 'no screenshot is taken when there is nothing to mark');
 });
 
+test('a right-to-left page with a correct order passes', async () => {
+  const { code, report } = await audit('rtl-good.html');
+  assert.equal(code, 0);
+  assert.equal(report.summary.errors, 0);
+  assert.equal(report.summary.warnings, 0, JSON.stringify(report.findings));
+  assert.equal(report.stops[0].isSkipLink, true);
+  assert.equal(report.stops[0].dir, 'rtl');
+});
+
+test('a right-to-left page with a flipped row and a left skip link is reported', async () => {
+  const { code, report } = await audit('rtl-bad.html');
+  assert.equal(code, 0, 'warnings only, so the default fail-on error passes');
+  const rules = report.findings.map((finding) => finding.rule);
+  assert.ok(rules.includes('reading-order-reversed'), rules.join(','));
+  assert.ok(rules.includes('rtl-skip-link-side'), rules.join(','));
+  const order = report.findings.find((finding) => finding.rule === 'reading-order-reversed');
+  assert.ok(order.selectors.length >= 3);
+  assert.match(order.message, /right-to-left/);
+});
+
+test('an LTR page is not flagged for reading order', async () => {
+  const { report } = await audit('good.html');
+  assert.equal(report.findings.some((finding) => finding.rule === 'reading-order-reversed'), false);
+});
+
 test('two runs of the same page produce the same order', async () => {
   const first = await audit('good.html');
   const second = await audit('good.html');
