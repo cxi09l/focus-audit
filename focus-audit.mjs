@@ -128,6 +128,7 @@ const DESCRIBE = `(el) => {
     },
     insideDialog: Boolean(el.closest('dialog[open],[role="dialog"],[aria-modal="true"]')),
     isSkipLink: el.tagName === 'A' && (el.getAttribute('href') || '').startsWith('#'),
+    childCount: el.children.length,
   };
 }`;
 
@@ -165,11 +166,21 @@ async function audit(url, options) {
     const findings = [];
     const seen = new Map();
     let trapped = false;
+    let sentinels = 0;
     let skipTarget = null;
 
     for (let index = 0; index < options.maxStops; index += 1) {
       await page.keyboard.press('Tab');
-      const info = await page.evaluate(`(${DESCRIBE})(document.activeElement)`);
+      let info = await page.evaluate(`(${DESCRIBE})(document.activeElement)`);
+      if (info && (info.offscreen || info.zeroSize)) {
+        // A skip link or a panel can slide into view on focus. Judge it after the
+        // transition, not at the instant Tab landed.
+        await page.waitForTimeout(320);
+        const settled = await page.evaluate(`(${DESCRIBE})(document.activeElement)`);
+        if (settled && settled.selector === info.selector && !settled.offscreen && !settled.zeroSize) {
+          info = settled;
+        }
+      }
       if (!info) {
         stops.push({ order: index + 1, end: true });
         break;
@@ -216,9 +227,14 @@ async function audit(url, options) {
         })()`);
       }
       const invisible = info.zeroSize || info.offscreen || info.visibility === 'hidden' || Number(info.opacity) === 0 || info.display === 'none';
-      stops.push({ order: index + 1, ...info, visibleFocus });
+      // Focus-trap libraries park an empty, zero-size div in the tab order to notice when
+      // focus leaves. That is deliberate machinery, not a control the user meets.
+      const sentinel = invisible && info.zeroSize && !info.name && info.childCount === 0;
+      stops.push({ order: index + 1, ...info, visibleFocus, sentinel });
 
-      if (invisible) {
+      if (sentinel) {
+        sentinels += 1;
+      } else if (invisible) {
         findings.push({
           level: 'error',
           rule: 'invisible-focus',
@@ -264,6 +280,13 @@ async function audit(url, options) {
         level: 'info',
         rule: 'not-all-reached',
         message: `${totalFocusable} focusable elements were found in the document, and the run reached ${uniqueStops}. Raise --max-stops, or check whether the rest are hidden behind other content.`,
+      });
+    }
+    if (sentinels > 0) {
+      findings.push({
+        level: 'info',
+        rule: 'focus-sentinels',
+        message: `${sentinels} empty, zero-size focusable element${sentinels === 1 ? '' : 's'} found. This is the sentinel pattern focus-trap libraries use to notice focus leaving a dialog, so it is counted and not reported as a lost cursor.`,
       });
     }
     if (iframes > 0) {
@@ -340,7 +363,7 @@ async function audit(url, options) {
     findings.length = 0;
     findings.push(...merged);
 
-    const needsShot = stops.some((stop) => !stop.end
+    const needsShot = stops.some((stop) => !stop.end && !stop.sentinel
       && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
     let shot = null;
     if (options.shot !== false && needsShot) {
@@ -360,7 +383,7 @@ async function audit(url, options) {
 
     return {
       tool: 'focus-audit',
-      version: '1.4.0',
+      version: '1.5.0',
       url,
       startedAt,
       finishedAt: new Date().toISOString(),
@@ -389,7 +412,8 @@ function renderHtml(result) {
     if (stop.end) return `<tr class="end"><td>${stop.order}</td><td colspan="4">End of document: focus left the page</td></tr>`;
     const flags = [];
     if (stop.repeated) flags.push('<span class="tag err">repeat</span>');
-    if (stop.zeroSize || stop.offscreen) flags.push('<span class="tag err">invisible</span>');
+    if (stop.sentinel) flags.push('<span class="tag info">sentinel</span>');
+    else if (stop.zeroSize || stop.offscreen) flags.push('<span class="tag err">invisible</span>');
     if (stop.visibleFocus === false) flags.push('<span class="tag warn">no indicator</span>');
     if (Number(stop.tabindex) > 0) flags.push('<span class="tag warn">tabindex</span>');
     if (!stop.inViewport) flags.push('<span class="tag info">off-screen</span>');
@@ -410,7 +434,7 @@ function renderHtml(result) {
         : finding.selector ? `<p class="sel"><code>${escapeHtml(finding.selector)}</code></p>` : ''}
     </li>`).join('\n');
 
-  const marked = result.stops.filter((stop) => !stop.end && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
+  const marked = result.stops.filter((stop) => !stop.end && !stop.sentinel && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
   let shotBlock = '';
   if (result.shot && marked.length) {
     const { width: shotW, height: shotH } = result.shot;
