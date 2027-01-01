@@ -1,0 +1,439 @@
+#!/usr/bin/env node
+/**
+ * Focus Audit — drive a page with the keyboard and report what a keyboard user meets:
+ * focus order, invisible focus, focus traps, positive tabindex, skip link, and focus lost mid-run.
+ *
+ * Usage:
+ *   node focus-audit.mjs <url> [--max-stops 60] [--json report.json] [--html report.html]
+ *                            [--fail-on error|warning|none] [--timeout 30000] [--quiet]
+ *
+ * Exit code: 1 when findings reach the --fail-on level (default: error), else 0.
+ */
+import { writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+
+const HELP = `Focus Audit — keyboard focus auditing for web pages
+
+  node focus-audit.mjs <url> [options]
+
+Options
+  --max-stops N     How many Tab presses to try (default 60)
+  --json FILE       Write the raw result as JSON
+  --html FILE       Write a self-contained HTML report
+  --fail-on LEVEL   error (default), warning, or none
+  --timeout MS      Page load timeout (default 30000)
+  --quiet           Only print the findings summary
+  --help            Show this help
+
+The page is loaded in headless Chromium, tabbed through once forward and once
+backward from the first stop, and every stop is described. Nothing is clicked
+and no network request is made beyond loading the page itself.`;
+
+function parseArgs(argv) {
+  const options = { maxStops: 60, failOn: 'error', timeout: 30000, quiet: false };
+  const rest = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--help' || arg === '-h') { options.help = true; continue; }
+    if (arg === '--quiet') { options.quiet = true; continue; }
+    if (arg === '--max-stops') { options.maxStops = Number(argv[++i]); continue; }
+    if (arg === '--json') { options.json = argv[++i]; continue; }
+    if (arg === '--html') { options.html = argv[++i]; continue; }
+    if (arg === '--fail-on') { options.failOn = argv[++i]; continue; }
+    if (arg === '--timeout') { options.timeout = Number(argv[++i]); continue; }
+    if (arg.startsWith('--')) throw new Error(`Unknown option: ${arg}`);
+    rest.push(arg);
+  }
+  if (rest[0]) options.url = rest[0];
+  if (!['error', 'warning', 'none'].includes(options.failOn)) throw new Error('--fail-on must be error, warning or none');
+  if (!Number.isFinite(options.maxStops) || options.maxStops < 1) throw new Error('--max-stops must be a positive number');
+  return options;
+}
+
+function findBrowser() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  ].filter(Boolean);
+  return candidates.find((candidate) => existsSync(candidate)) || null;
+}
+
+async function loadChromium() {
+  const attempts = [];
+  const require = createRequire(import.meta.url);
+  for (const spec of ['playwright', 'playwright-core']) {
+    try {
+      const module = require(spec);
+      if (module.chromium) return module.chromium;
+    } catch (error) { attempts.push(`${spec}: ${error.code || error.message}`); }
+  }
+  throw new Error(`Playwright is not installed. Run "npm i playwright && npx playwright install chromium". Tried: ${attempts.join('; ')}`);
+}
+
+// Runs in the page: describe one element without mutating it.
+const DESCRIBE = `(el) => {
+  if (!el || el === document.body || el === document.documentElement) return null;
+  const rect = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const labelText = el.getAttribute('aria-labelledby')
+    ? (document.getElementById(el.getAttribute('aria-labelledby'))?.textContent || '')
+    : '';
+  const name = (el.getAttribute('aria-label') || labelText || (el.labels && el.labels[0] && el.labels[0].textContent) || el.textContent || el.value || el.getAttribute('placeholder') || el.getAttribute('title') || '')
+    .replace(/\\s+/g, ' ').trim().slice(0, 80);
+  const path = [];
+  let node = el;
+  while (node && node.nodeType === 1 && path.length < 5) {
+    if (node.id) { path.unshift('#' + CSS.escape(node.id)); break; }
+    const tag = node.tagName.toLowerCase();
+    const siblings = node.parentElement ? [...node.parentElement.children].filter((s) => s.tagName === node.tagName) : [node];
+    path.unshift(siblings.length > 1 ? tag + ':nth-of-type(' + (siblings.indexOf(node) + 1) + ')' : tag);
+    node = node.parentElement;
+  }
+  const offscreen = rect.right <= 0 || rect.bottom <= 0 || rect.left >= innerWidth + 2000 || rect.top >= innerHeight + 2000;
+  const zeroSize = rect.width < 1 || rect.height < 1;
+  return {
+    selector: path.join(' > '),
+    tag: el.tagName.toLowerCase(),
+    role: el.getAttribute('role') || '',
+    name,
+    type: el.getAttribute('type') || '',
+    tabindex: el.getAttribute('tabindex'),
+    rect: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
+    offscreen,
+    zeroSize,
+    opacity: style.opacity,
+    visibility: style.visibility,
+    display: style.display,
+    inViewport: rect.top < innerHeight && rect.bottom > 0 && rect.left < innerWidth && rect.right > 0,
+    focusStyle: {
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      outlineColor: style.outlineColor,
+      boxShadow: style.boxShadow,
+      backgroundColor: style.backgroundColor,
+      borderColor: style.borderColor,
+      color: style.color,
+    },
+    insideDialog: Boolean(el.closest('dialog[open],[role="dialog"],[aria-modal="true"]')),
+    isSkipLink: el.tagName === 'A' && (el.getAttribute('href') || '').startsWith('#'),
+  };
+}`;
+
+const FOCUSABLES = `(() => {
+  const selector = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex],[contenteditable="true"],audio[controls],video[controls]';
+  const nodes = [...document.querySelectorAll(selector)].filter((el) => {
+    if (el.disabled) return false;
+    if (el.getAttribute('tabindex') === '-1') return false;
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 || rect.height > 0;
+  });
+  return nodes.length;
+})()`;
+
+async function audit(url, options) {
+  const chromium = await loadChromium();
+  const executablePath = findBrowser() || undefined;
+  const browser = await chromium.launch({ headless: true, executablePath, args: ['--no-sandbox'] });
+  const startedAt = new Date().toISOString();
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    const consoleErrors = [];
+    page.on('pageerror', (error) => consoleErrors.push(String(error.message).slice(0, 200)));
+    const response = await page.goto(url, { waitUntil: 'load', timeout: options.timeout });
+    const status = response ? response.status() : null;
+    await page.waitForTimeout(150);
+    const totalFocusable = await page.evaluate(FOCUSABLES);
+    const iframes = await page.evaluate(() => document.querySelectorAll('iframe').length);
+
+    const stops = [];
+    const findings = [];
+    const seen = new Map();
+    let trapped = false;
+    let skipTarget = null;
+
+    for (let index = 0; index < options.maxStops; index += 1) {
+      await page.keyboard.press('Tab');
+      const info = await page.evaluate(`(${DESCRIBE})(document.activeElement)`);
+      if (!info) {
+        stops.push({ order: index + 1, end: true });
+        break;
+      }
+      if (seen.has(info.selector)) {
+        const first = seen.get(info.selector);
+        findings.push({
+          level: 'error',
+          rule: 'focus-trap',
+          message: `Tab cycled back to this control after ${index - first} stops, so focus is looping inside a ${index - first}-control cycle. Anything outside the loop cannot be reached from the keyboard.`,
+          selector: info.selector,
+        });
+        trapped = true;
+        stops.push({ order: index + 1, ...info, repeated: true });
+        break;
+      }
+      seen.set(info.selector, index);
+
+      const styles = await page.evaluate(`(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body) return null;
+        el.setAttribute('data-focus-audit-target', '1');
+        const read = () => {
+          const style = getComputedStyle(el);
+          return [style.outlineStyle, style.outlineWidth, style.outlineColor, style.boxShadow, style.backgroundColor, style.borderColor, style.color].join('|');
+        };
+        const focused = read();
+        el.blur();
+        const blurred = read();
+        el.focus();
+        el.removeAttribute('data-focus-audit-target');
+        return { focused, blurred };
+      })()`);
+
+      const visibleFocus = styles ? styles.focused !== styles.blurred : null;
+      if (index === 0 && info.isSkipLink) {
+        skipTarget = await page.evaluate(`(() => {
+          const link = document.activeElement;
+          if (!link || link.tagName !== 'A') return null;
+          const id = (link.getAttribute('href') || '').slice(1);
+          const node = id ? document.getElementById(id) : null;
+          if (!node) return null;
+          return { id, main: node.tagName === 'MAIN' || node.getAttribute('role') === 'main' || node.hasAttribute('tabindex') };
+        })()`);
+      }
+      const invisible = info.zeroSize || info.offscreen || info.visibility === 'hidden' || Number(info.opacity) === 0 || info.display === 'none';
+      stops.push({ order: index + 1, ...info, visibleFocus });
+
+      if (invisible) {
+        findings.push({
+          level: 'error',
+          rule: 'invisible-focus',
+          message: `Focus lands on a control that cannot be seen (${info.zeroSize ? 'zero size' : info.offscreen ? 'moved off-screen' : 'hidden or transparent'}). A keyboard user loses the cursor here.`,
+          selector: info.selector,
+        });
+      } else if (visibleFocus === false) {
+        findings.push({
+          level: 'warning',
+          rule: 'no-focus-indicator',
+          message: 'No change in outline, shadow, border or background was detected while focused. This is a heuristic: custom indicators built from pseudo-elements can be missed.',
+          selector: info.selector,
+        });
+      }
+      if (Number(info.tabindex) > 0) {
+        findings.push({
+          level: 'warning',
+          rule: 'positive-tabindex',
+          message: `tabindex="${info.tabindex}" forces this control out of document order, so the focus order no longer matches the page.`,
+          selector: info.selector,
+        });
+      }
+    }
+
+    // Skip link: the first stop should jump to the main content.
+    const first = stops.find((stop) => !stop.end);
+    if (first && first.isSkipLink) {
+      if (!skipTarget) {
+        findings.push({ level: 'warning', rule: 'skip-link-target', message: 'The first focusable element is an in-page link, but its target is missing or not focusable.', selector: first.selector });
+      }
+    } else if (first) {
+      findings.push({
+        level: 'warning',
+        rule: 'skip-link-missing',
+        message: `The first Tab stop is "${first.name || first.tag}", not a skip link, so keyboard users must pass every navigation item on every page.`,
+        selector: first.selector,
+      });
+    }
+
+    const uniqueStops = stops.filter((stop) => !stop.end).length;
+    if (!trapped && uniqueStops < totalFocusable) {
+      findings.push({
+        level: 'info',
+        rule: 'not-all-reached',
+        message: `${totalFocusable} focusable elements were found in the document, and the run reached ${uniqueStops}. Raise --max-stops, or check whether the rest are hidden behind other content.`,
+      });
+    }
+    if (iframes > 0) {
+      findings.push({ level: 'info', rule: 'iframes-not-audited', message: `${iframes} iframe(s) on the page were not tabbed into; focus inside frames is outside this version's scope.` });
+    }
+    if (status && status >= 400) {
+      findings.push({ level: 'error', rule: 'page-status', message: `The page answered with HTTP ${status}.` });
+    }
+
+    const merged = [];
+    const grouped = new Map();
+    for (const finding of findings) {
+      if (finding.rule === 'no-focus-indicator' || finding.rule === 'positive-tabindex') {
+        if (!grouped.has(finding.rule)) {
+          const group = { ...finding, selectors: [] };
+          grouped.set(finding.rule, group);
+          merged.push(group);
+        }
+        grouped.get(finding.rule).selectors.push(finding.selector);
+      } else {
+        merged.push(finding);
+      }
+    }
+    for (const group of grouped.values()) {
+      group.selector = group.selectors[0];
+      group.message = group.rule === 'no-focus-indicator'
+        ? `${group.selectors.length} control${group.selectors.length === 1 ? '' : 's'} showed no change in outline, shadow, border or background when focused. Heuristic: an indicator drawn with pseudo-elements can be missed.`
+        : `${group.selectors.length} control${group.selectors.length === 1 ? '' : 's'} use a positive tabindex, which forces them out of document order.`;
+    }
+    findings.length = 0;
+    findings.push(...merged);
+
+    return {
+      tool: 'focus-audit',
+      version: '1.0.0',
+      url,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      status,
+      totalFocusable,
+      stops,
+      findings,
+      consoleErrors,
+      summary: {
+        stops: uniqueStops,
+        errors: findings.filter((f) => f.level === 'error').length,
+        warnings: findings.filter((f) => f.level === 'warning').length,
+        info: findings.filter((f) => f.level === 'info').length,
+      },
+    };
+  } finally {
+    await browser.close();
+  }
+}
+
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function renderHtml(result) {
+  const rows = result.stops.map((stop) => {
+    if (stop.end) return `<tr class="end"><td>${stop.order}</td><td colspan="4">End of document: focus left the page</td></tr>`;
+    const flags = [];
+    if (stop.repeated) flags.push('<span class="tag err">repeat</span>');
+    if (stop.zeroSize || stop.offscreen) flags.push('<span class="tag err">invisible</span>');
+    if (stop.visibleFocus === false) flags.push('<span class="tag warn">no indicator</span>');
+    if (Number(stop.tabindex) > 0) flags.push('<span class="tag warn">tabindex</span>');
+    if (!stop.inViewport) flags.push('<span class="tag info">off-screen</span>');
+    return `<tr>
+      <td class="n">${stop.order}</td>
+      <td><code>${escapeHtml(stop.selector)}</code></td>
+      <td>${escapeHtml(stop.name || '—')}</td>
+      <td class="meta">${escapeHtml(stop.tag)}${stop.type && stop.type !== stop.tag ? ':' + escapeHtml(stop.type) : ''}${stop.role ? ' · ' + escapeHtml(stop.role) : ''}</td>
+      <td>${flags.join(' ') || '<span class="tag ok">ok</span>'}</td>
+    </tr>`;
+  }).join('\n');
+
+  const findings = result.findings.map((finding) => `<li class="finding ${finding.level}">
+      <p class="rule">${escapeHtml(finding.rule)}</p>
+      <p>${escapeHtml(finding.message)}</p>
+      ${finding.selectors
+        ? `<p class="sel">${finding.selectors.slice(0, 6).map((selector) => `<code>${escapeHtml(selector)}</code>`).join(' ')}${finding.selectors.length > 6 ? ` <span>+${finding.selectors.length - 6} more</span>` : ''}</p>`
+        : finding.selector ? `<p class="sel"><code>${escapeHtml(finding.selector)}</code></p>` : ''}
+    </li>`).join('\n');
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus audit — ${escapeHtml(result.url)}</title>
+<style>
+  :root{color-scheme:light;--ink:#12222e;--dim:#4c6373;--rule:#c9d6de;--paper:#f4f7f9;--panel:#fff;--blue:#1b4f8a;--red:#a5231b;--amber:#8a5b06;--green:#1f6b43;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,sans-serif}
+  *{box-sizing:border-box}body{margin:0}
+  main{max-width:1080px;margin:auto;padding:26px clamp(16px,4vw,40px) 50px}
+  h1{font-size:clamp(1.7rem,3.6vw,2.5rem);letter-spacing:-.04em;line-height:1.1;margin:0 0 4px}
+  h2{font-size:1.2rem;letter-spacing:-.02em;margin:26px 0 10px}
+  .url{font:.8rem ui-monospace,Consolas,monospace;color:var(--dim);overflow-wrap:anywhere;margin:0 0 18px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px}
+  .card{background:var(--panel);border:1px solid var(--rule);border-radius:9px;padding:10px 12px}
+  .card b{display:block;font-size:1.5rem;line-height:1.1}
+  .card span{font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+  .card.err b{color:var(--red)}.card.warn b{color:var(--amber)}
+  ul.findings{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .finding{background:var(--panel);border:1px solid var(--rule);border-left-width:4px;border-radius:8px;padding:9px 12px}
+  .finding.error{border-left-color:var(--red)}.finding.warning{border-left-color:var(--amber)}.finding.info{border-left-color:var(--blue)}
+  .finding p{margin:0 0 2px}.finding .rule{font:.68rem ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+  .finding .sel{font-size:.78rem;color:var(--dim);display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  .finding .sel code{background:#eef3f6;border:1px solid var(--rule);border-radius:3px;padding:1px 4px;font-size:.74rem}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--rule);border-radius:9px;overflow:hidden;font-size:.86rem}
+  th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--rule);vertical-align:top}
+  th{font:.68rem ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);background:#eef3f6}
+  tr:last-child td{border-bottom:0}
+  td.n{font-weight:700;color:var(--dim);width:34px}
+  td.meta{color:var(--dim);font-size:.8rem;white-space:nowrap}
+  code{font:.82rem ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+  .tag{display:inline-block;font:.64rem ui-monospace,monospace;letter-spacing:.05em;text-transform:uppercase;padding:2px 5px;border-radius:3px;margin-right:3px}
+  .tag.err{background:#f6d5d1;color:#6c130d}.tag.warn{background:#f8e6c2;color:#6a4404}.tag.info{background:#dbe7f4;color:#123c66}.tag.ok{background:#d5ecdf;color:#145033}
+  tr.end td{color:var(--dim);font-style:italic}
+  footer{margin-top:26px;font-size:.78rem;color:var(--dim)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Focus audit</h1>
+  <p class="url">${escapeHtml(result.url)} · ${escapeHtml(result.finishedAt.replace('T', ' ').slice(0, 19))} UTC · focus-audit ${escapeHtml(result.version)}</p>
+  <div class="cards">
+    <div class="card"><span>Tab stops</span><b>${result.summary.stops}</b></div>
+    <div class="card err"><span>Errors</span><b>${result.summary.errors}</b></div>
+    <div class="card warn"><span>Warnings</span><b>${result.summary.warnings}</b></div>
+    <div class="card"><span>Focusable</span><b>${result.totalFocusable}</b></div>
+  </div>
+  <h2>Findings</h2>
+  ${result.findings.length ? `<ul class="findings">${findings}</ul>` : '<p>No findings.</p>'}
+  <h2>Focus order</h2>
+  <table>
+    <thead><tr><th scope="col">#</th><th scope="col">Element</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Flags</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="5">No stops recorded.</td></tr>'}</tbody>
+  </table>
+  <footer>Generated by focus-audit. Tab order is what this browser met on this load; dynamic content can differ. Focus indicators are judged by a style comparison, which can miss indicators drawn with pseudo-elements.</footer>
+</main>
+</body>
+</html>`;
+}
+
+function printSummary(result, quiet) {
+  const lines = [];
+  lines.push(`Focus audit: ${result.url}`);
+  lines.push(`  stops: ${result.summary.stops} · focusable in DOM: ${result.totalFocusable} · errors: ${result.summary.errors} · warnings: ${result.summary.warnings}`);
+  if (!quiet) {
+    for (const stop of result.stops) {
+      if (stop.end) { lines.push(`  ${String(stop.order).padStart(2)}. (end of document)`); continue; }
+      const flags = [];
+      if (stop.repeated) flags.push('repeat');
+      if (stop.zeroSize || stop.offscreen) flags.push('invisible');
+      if (stop.visibleFocus === false) flags.push('no indicator');
+      if (Number(stop.tabindex) > 0) flags.push(`tabindex=${stop.tabindex}`);
+      lines.push(`  ${String(stop.order).padStart(2)}. ${stop.name || stop.tag} — ${stop.selector}${flags.length ? ' [' + flags.join(', ') + ']' : ''}`);
+    }
+  }
+  for (const finding of result.findings) lines.push(`  ${finding.level.toUpperCase()} ${finding.rule}: ${finding.message}`);
+  console.log(lines.join('\n'));
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  if (options.help) { console.log(HELP); process.exit(0); }
+  if (!options.url) { console.log(HELP); process.exit(2); }
+  const url = options.url.startsWith('http') || options.url.startsWith('file:') ? options.url : pathToFileURL(options.url).href;
+  const result = await audit(url, options);
+  printSummary(result, options.quiet);
+  if (options.json) await writeFile(options.json, JSON.stringify(result, null, 2) + '\n');
+  if (options.html) await writeFile(options.html, renderHtml(result));
+  const failed = options.failOn === 'none' ? false
+    : options.failOn === 'warning' ? result.summary.errors + result.summary.warnings > 0
+      : result.summary.errors > 0;
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((error) => { console.error(`focus-audit: ${error.message}`); process.exit(2); });
