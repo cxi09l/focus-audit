@@ -142,6 +142,25 @@ test('an LTR page is not flagged for reading order', async () => {
   assert.equal(report.findings.some((finding) => finding.rule === 'reading-order-reversed'), false);
 });
 
+test('a skip link that animates into view is not reported as a lost cursor', async () => {
+  const { code, report } = await audit('animated.html');
+  assert.equal(code, 0);
+  assert.equal(report.summary.errors, 0, JSON.stringify(report.findings));
+  const skip = report.stops[0];
+  assert.equal(skip.isSkipLink, true);
+  assert.equal(skip.offscreen, false, 'measured after the transition settled');
+});
+
+test('an empty focus sentinel is counted, not reported as an error', async () => {
+  const { report } = await audit('animated.html');
+  const sentinelStops = report.stops.filter((stop) => stop.sentinel);
+  assert.equal(sentinelStops.length, 1);
+  assert.equal(report.findings.some((finding) => finding.rule === 'invisible-focus'), false);
+  const info = report.findings.find((finding) => finding.rule === 'focus-sentinels');
+  assert.ok(info, 'the sentinel is mentioned at info level');
+  assert.match(info.message, /focus-trap libraries/);
+});
+
 test('two runs of the same page produce the same order', async () => {
   const first = await audit('good.html');
   const second = await audit('good.html');
