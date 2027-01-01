@@ -1,6 +1,6 @@
 {
   "name": "focus-audit",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Keyboard focus auditing for web pages: focus order, traps, invisible focus, positive tabindex and skip links. CLI, GitHub Action and MCP server for coding agents.",
   "type": "module",
   "bin": {
@@ -8,7 +8,7 @@
     "focus-audit-mcp": "./mcp/server.mjs"
   },
   "scripts": {
-    "test": "node --test test.mjs test-mcp.mjs",
+    "test": "node --test test.mjs test-mcp.mjs test-comment.mjs",
     "mcp": "node mcp/server.mjs"
   },
   "dependencies": {
@@ -16,8 +16,29 @@
     "playwright-core": "^1.49.0",
     "zod": "^3.25.0"
   },
-  "engines": { "node": ">=20" },
-  "keywords": ["accessibility", "a11y", "keyboard", "focus", "wcag", "testing", "cli", "mcp", "ai-agents"],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "accessibility",
+    "a11y",
+    "keyboard",
+    "focus",
+    "wcag",
+    "testing",
+    "cli",
+    "mcp",
+    "ai-agents",
+    "github-action",
+    "pull-request"
+  ],
   "license": "MIT",
-  "files": ["focus-audit.mjs", "mcp/server.mjs", "README.md", "LICENSE", "action.yml"]
+  "files": [
+    "focus-audit.mjs",
+    "mcp/server.mjs",
+    "scripts/pr-comment.mjs",
+    "README.md",
+    "LICENSE",
+    "action.yml"
+  ]
 }
