@@ -137,6 +137,17 @@ jobs:
     <p class="hint">The action writes <code>focus-report.html</code> and <code>focus-report.json</code> to the workspace, and fails the job at the level you choose.</p>
   </section>
 
+  <section id="agents">
+    <h2>Let your agent check its own work</h2>
+    <p class="sub">Focus Audit ships an MCP server, so a coding agent can audit the UI it just built, read the rule it broke, and fix it in the same session. Four tools: <code>audit_url</code>, <code>audit_html</code>, <code>audit_file</code> and <code>fix_guide</code>.</p>
+    <div class="codeblock">
+      <button class="copy" type="button" data-copy="claude mcp add focus-audit -- npx -y --package github:cxi09l/focus-audit focus-audit-mcp">Copy</button>
+      <pre><span class="c"># Claude Code</span>
+claude mcp add focus-audit -- npx -y --package github:cxi09l/focus-audit focus-audit-mcp</pre>
+    </div>
+    <p class="hint">Any client that reads <code>.mcp.json</code> can run the same command. The repo also carries a ready-made <a href="https://github.com/cxi09l/focus-audit/blob/main/skills/focus-audit/SKILL.md">skill</a> that tells the agent the loop: audit, fix the source, audit again.</p>
+  </section>
+
   <section>
     <h2>What it will not tell you</h2>
     <ul class="limits">
