@@ -1,5 +1,5 @@
 name: 'Focus Audit'
-description: 'Audit keyboard focus order, traps, invisible focus and skip links in a running page'
+description: 'Audit keyboard focus order, traps, invisible focus and skip links in a running page, and comment the result on the pull request'
 author: 'cxi09l'
 branding:
   icon: 'target'
@@ -25,6 +25,10 @@ inputs:
     description: 'Path for the JSON report'
     required: false
     default: 'focus-report.json'
+  comment:
+    description: 'Post the result as a pull request comment (needs pull-requests: write)'
+    required: false
+    default: 'true'
 
 runs:
   using: 'composite'
@@ -39,6 +43,8 @@ runs:
       run: npm install --no-save --no-audit --no-fund playwright-core
 
     - name: Audit focus
+      id: audit
+      continue-on-error: true
       shell: bash
       env:
         NODE_PATH: ${{ github.workspace }}/node_modules
@@ -53,3 +59,22 @@ runs:
           --fail-on "$INPUT_FAIL_ON" \
           --html "$INPUT_REPORT" \
           --json "$INPUT_JSON"
+
+    - name: Comment the result on the pull request
+      if: ${{ always() && inputs.comment == 'true' && github.event.pull_request.number }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPORT_JSON: ${{ inputs.json }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        node "${{ github.action_path }}/scripts/pr-comment.mjs"
+
+    - name: Fail the job at the chosen level
+      if: ${{ steps.audit.outcome == 'failure' }}
+      shell: bash
+      run: |
+        echo "Focus Audit found problems at the level set by fail-on."
+        exit 1
