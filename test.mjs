@@ -161,6 +161,16 @@ test('an empty focus sentinel is counted, not reported as an error', async () =>
   assert.match(info.message, /focus-trap libraries/);
 });
 
+test('two sibling lists with identical selectors are not a focus trap', async () => {
+  const { report } = await audit('sibling-lists.html');
+  assert.equal(report.findings.some((finding) => finding.rule === 'focus-trap'), false,
+    'same CSS path, different controls');
+  const first = report.stops.find((stop) => stop.name === 'Alpha');
+  const third = report.stops.find((stop) => stop.name === 'Gamma');
+  assert.equal(first.selector, third.selector, 'the fixture really does produce the same path');
+  assert.notEqual(first.name, third.name);
+});
+
 test('two runs of the same page produce the same order', async () => {
   const first = await audit('good.html');
   const second = await audit('good.html');
