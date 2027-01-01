@@ -28,6 +28,23 @@ WCAG asks for exactly these things, at Level A and AA:
 | Focus indicator | Controls whose style does not change at all when focused | 2.4.7 Focus Visible (AA) |
 | Skip link | Whether the first stop jumps to the main content | 2.4.1 Bypass Blocks (A) |
 | Positive tabindex | Controls forced out of document order | 2.4.3 Focus Order (A) |
+| Reading order | A row tabbed against the reading direction (RTL or LTR) | 2.4.3 Focus Order (A) |
+| Skip link side | A skip link pinned to the wrong edge in an RTL page | 2.4.1 Bypass Blocks (A) |
+
+## Arabic and right-to-left pages
+
+Most focus bugs in Arabic interfaces are layout bugs that only a keyboard finds. Two of them are visible in the tab sequence itself, so this tool checks them:
+
+- **Reading order.** In a right-to-left page, controls in a row should be tabbed right to left, matching how the row is read. When a row is flipped with `flex-direction: row-reverse`, `float` or absolute positions, the layout runs one way and the tab order runs the other, and a keyboard user meets the row backwards. The same check runs the other way round on a left-to-right page.
+- **Skip link side.** A skip link pinned with `left: 8px` from an LTR template shows up at the end of the line in an RTL page. It belongs on the right, or positioned with `inset-inline-start`.
+
+Both are warnings, and both name the controls involved. Two fixtures in this repo cover them: `fixtures/rtl-good.html` (correct RTL page, no findings) and `fixtures/rtl-bad.html` (flipped row and a left skip link).
+
+```bash
+npx github:cxi09l/focus-audit https://example.com/ar --fail-on warning
+```
+
+What this does not do: it does not check bidirectional text rendering, the position of the caret in a mixed-direction field, or whether an Arabic font is available. Those need a different kind of test.
 
 ## Quick start
 
