@@ -132,7 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cxi09l/focus-audit@v1.5.0
+      - uses: cxi09l/focus-audit@v1.5.1
         with:
           url: https://staging.example.com
           fail-on: error
