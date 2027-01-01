@@ -1,0 +1,44 @@
+name: Demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  clean-page:
+    name: Clean page passes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit the good fixture
+        uses: cxi09l/focus-audit@v1
+        with:
+          url: https://cxi09l.github.io/focus-audit/fixtures/good.html
+          max-stops: '30'
+          fail-on: error
+          report: good-report.html
+          json: good-report.json
+      - name: Print the summary
+        run: |
+          node -e "const r=require('./good-report.json'); console.log('stops', r.summary.stops, 'errors', r.summary.errors, 'warnings', r.summary.warnings); if (r.summary.errors !== 0) process.exit(1)"
+
+  broken-page:
+    name: Broken page fails the gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit the bad fixture (expected to fail)
+        id: audit
+        continue-on-error: true
+        uses: cxi09l/focus-audit@v1
+        with:
+          url: https://cxi09l.github.io/focus-audit/fixtures/bad.html
+          max-stops: '40'
+          fail-on: error
+          report: bad-report.html
+          json: bad-report.json
+      - name: Check that the gate failed for the right reason
+        run: |
+          test "${{ steps.audit.outcome }}" = "failure" || { echo "expected the audit to fail on the broken page"; exit 1; }
+          node -e "const r=require('./bad-report.json'); console.log('errors', r.summary.errors, 'warnings', r.summary.warnings); if (r.summary.errors < 2) { console.error('expected at least 2 errors'); process.exit(1); }"
