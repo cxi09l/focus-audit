@@ -18,7 +18,11 @@
 
 import { readFile } from 'node:fs/promises';
 
-export const MARKER = '<!-- focus-audit-report -->';
+// GitHub strips HTML comments from stored comment bodies, so the marker is the
+// heading plus the footer sentence: both are ours, both survive, and neither
+// shows up in another bot's comment by accident.
+export const MARKER = '## Keyboard focus audit';
+export const SIGNATURE = 'Focus Audit checks focus order';
 
 const RULE_LABEL = {
   'focus-trap': 'Focus trap',
@@ -42,7 +46,6 @@ export function buildComment(report, options = {}) {
   const warnings = findings.filter((f) => f.level === 'warning');
 
   const lines = [MARKER];
-  lines.push('## Keyboard focus audit');
   lines.push('');
 
   if (!errors.length && !warnings.length) {
@@ -76,7 +79,7 @@ export function buildComment(report, options = {}) {
     lines.push(links.join(' · '));
   }
   lines.push('');
-  lines.push('<sub>Focus Audit checks focus order, traps, invisible focus, focus indicators, '
+  lines.push('<sub>' + SIGNATURE + ', traps, invisible focus, focus indicators, '
     + 'skip links and positive tabindex. The focus-indicator check is a style comparison, so a '
     + 'warning there is worth a manual Tab.</sub>');
   return lines.join('\n');
@@ -108,7 +111,9 @@ export async function postOrUpdate({ token, repo, pr, body, apiUrl = 'https://ap
   const commentsUrl = apiUrl + '/repos/' + repo + '/issues/' + pr + '/comments';
   const existing = await apiFetch(commentsUrl + '?per_page=100', { method: 'GET' }, token);
   const previous = Array.isArray(existing)
-    ? existing.find((comment) => typeof comment.body === 'string' && comment.body.includes(MARKER))
+    ? existing.find((comment) => typeof comment.body === 'string'
+      && comment.body.includes(MARKER)
+      && comment.body.includes(SIGNATURE))
     : null;
 
   if (previous) {
