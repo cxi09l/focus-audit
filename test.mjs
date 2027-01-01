@@ -171,6 +171,16 @@ test('two sibling lists with identical selectors are not a focus trap', async ()
   assert.notEqual(first.name, third.name);
 });
 
+test('a hidden radio inside a label that shows focus is not a lost cursor', async () => {
+  const { code, report } = await audit('hidden-radio.html');
+  assert.equal(code, 0);
+  assert.equal(report.summary.errors, 0, JSON.stringify(report.findings));
+  const info = report.findings.find((finding) => finding.rule === 'labelled-hidden-input');
+  assert.ok(info, 'the pattern is explained at info level');
+  assert.equal(report.stops.some((stop) => stop.hiddenInLabel), true);
+  assert.equal(report.findings.some((finding) => finding.rule === 'invisible-focus'), false);
+});
+
 test('two runs of the same page produce the same order', async () => {
   const first = await audit('good.html');
   const second = await audit('good.html');
