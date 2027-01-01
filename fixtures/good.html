@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Good example — Focus Audit fixture</title>
+<style>
+  body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#16202a;background:#fbfcfd}
+  .skip{position:absolute;left:8px;top:-60px;background:#123;color:#fff;padding:10px;z-index:5}
+  .skip:focus{top:8px}
+  header,main,footer{max-width:760px;margin:auto;padding:18px 22px}
+  a,button{font:inherit}
+  :focus-visible{outline:3px solid #1a5fd0;outline-offset:3px}
+  nav a{margin-right:14px}
+  .card{border:1px solid #ccd6e0;border-radius:10px;padding:14px;margin:14px 0}
+  dialog{border:1px solid #99a;border-radius:12px;padding:18px}
+  dialog::backdrop{background:#0007}
+  .hidden-box{position:absolute;left:-9999px;top:0}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header>
+  <nav aria-label="Main">
+    <a href="#main">Home</a>
+    <a href="#reports">Reports</a>
+    <button type="button" id="open-dialog">Open settings</button>
+  </nav>
+</header>
+<main id="main" tabindex="-1">
+  <h1>Quarterly report</h1>
+  <p>The first paragraph, reachable in reading order.</p>
+  <p><a href="#reports">Jump to reports</a></p>
+  <div class="card" id="reports">
+    <h2>Reports</h2>
+    <p><label for="filter">Filter <input id="filter" type="text"></label></p>
+    <p><button type="button" id="save">Save view</button></p>
+  </div>
+</main>
+<footer><p><a href="#main">Back to top</a></p></footer>
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <p><label for="name">Display name <input id="name" type="text"></label></p>
+  <p><label for="digest"><input id="digest" type="checkbox"> Weekly digest</label></p>
+  <p><button type="button" id="close-dialog">Close</button></p>
+</dialog>
+<script>
+  const dialog = document.getElementById('settings');
+  const opener = document.getElementById('open-dialog');
+  let returnTo = null;
+  opener.addEventListener('click', () => { returnTo = document.activeElement; dialog.showModal(); document.getElementById('name').focus(); });
+  function close() { dialog.close(); (returnTo || opener).focus(); }
+  document.getElementById('close-dialog').addEventListener('click', close);
+  dialog.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
+</script>
+</body>
+</html>
