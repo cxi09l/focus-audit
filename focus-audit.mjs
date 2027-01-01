@@ -293,7 +293,7 @@ async function audit(url, options) {
 
     return {
       tool: 'focus-audit',
-      version: '1.1.0',
+      version: '1.2.0',
       url,
       startedAt,
       finishedAt: new Date().toISOString(),
