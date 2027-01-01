@@ -1,0 +1,55 @@
+name: 'Focus Audit'
+description: 'Audit keyboard focus order, traps, invisible focus and skip links in a running page'
+author: 'cxi09l'
+branding:
+  icon: 'target'
+  color: 'blue'
+
+inputs:
+  url:
+    description: 'Page to audit (http, https or a file path in the workspace)'
+    required: true
+  max-stops:
+    description: 'How many Tab presses to try'
+    required: false
+    default: '60'
+  fail-on:
+    description: 'error, warning or none'
+    required: false
+    default: 'error'
+  report:
+    description: 'Path for the HTML report'
+    required: false
+    default: 'focus-report.html'
+  json:
+    description: 'Path for the JSON report'
+    required: false
+    default: 'focus-report.json'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Install the driver
+      shell: bash
+      run: npm install --no-save --no-audit --no-fund playwright-core
+
+    - name: Audit focus
+      shell: bash
+      env:
+        NODE_PATH: ${{ github.workspace }}/node_modules
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_MAX_STOPS: ${{ inputs.max-stops }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_REPORT: ${{ inputs.report }}
+        INPUT_JSON: ${{ inputs.json }}
+      run: |
+        node "${{ github.action_path }}/focus-audit.mjs" "$INPUT_URL" \
+          --max-stops "$INPUT_MAX_STOPS" \
+          --fail-on "$INPUT_FAIL_ON" \
+          --html "$INPUT_REPORT" \
+          --json "$INPUT_JSON"
