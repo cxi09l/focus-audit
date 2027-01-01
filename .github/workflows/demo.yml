@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Audit the good fixture
-        uses: cxi09l/focus-audit@v1.4.0
+        uses: cxi09l/focus-audit@v1.5.0
         with:
           url: https://cxi09l.github.io/focus-audit/fixtures/good.html
           max-stops: '30'
@@ -31,7 +31,7 @@ jobs:
       - name: Audit the bad fixture (expected to fail)
         id: audit
         continue-on-error: true
-        uses: cxi09l/focus-audit@v1.4.0
+        uses: cxi09l/focus-audit@v1.5.0
         with:
           url: https://cxi09l.github.io/focus-audit/fixtures/bad.html
           max-stops: '40'
