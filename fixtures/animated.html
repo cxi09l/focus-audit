@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Animated focus — Focus Audit fixture</title>
+<style>
+  :root { color-scheme: light }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #111; background: #fff }
+  :focus-visible { outline: 3px solid #1f4e79; outline-offset: 2px }
+  /* A skip link that slides in on focus: invisible at the instant Tab lands,
+     visible 200ms later. It must not be reported as a lost cursor. */
+  .skip {
+    position: absolute;
+    top: -80px;
+    left: 16px;
+    background: #111;
+    color: #fff;
+    padding: 8px 12px;
+    border-radius: 6px;
+    text-decoration: none;
+    transition: top .2s ease;
+  }
+  .skip:focus { top: 16px }
+  main { padding: 60px 16px; max-width: 640px; margin: 0 auto }
+  button { padding: 8px 14px; border: 1px solid #bbb; border-radius: 6px; background: #f4f4f4; font: inherit }
+</style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+  <!-- the sentinel a focus-trap library leaves in the tab order -->
+  <div tabindex="0"></div>
+  <main id="main" tabindex="-1">
+    <h1>Animated focus</h1>
+    <p>This page hides two things the audit has to tell apart from a real bug: a skip link that animates in, and an empty focus sentinel.</p>
+    <button type="button">First action</button>
+    <button type="button">Second action</button>
+  </main>
+</body>
+</html>
