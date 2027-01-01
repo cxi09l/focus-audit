@@ -1,6 +1,6 @@
 {
   "name": "focus-audit",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "description": "Keyboard focus auditing for web pages: focus order, traps, invisible focus, positive tabindex and skip links. CLI, GitHub Action and MCP server for coding agents.",
   "type": "module",
   "bin": {
