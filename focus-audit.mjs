@@ -25,6 +25,7 @@ Options
   --fail-on LEVEL   error (default), warning, or none
   --timeout MS      Page load timeout (default 30000)
   --quiet           Only print the findings summary
+  --no-shot         Do not embed a page screenshot in the HTML report
   --help            Show this help
 
 The page is loaded in headless Chromium, tabbed through once forward and once
@@ -38,6 +39,7 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') { options.help = true; continue; }
     if (arg === '--quiet') { options.quiet = true; continue; }
+    if (arg === '--no-shot') { options.shot = false; continue; }
     if (arg === '--max-stops') { options.maxStops = Number(argv[++i]); continue; }
     if (arg === '--json') { options.json = argv[++i]; continue; }
     if (arg === '--html') { options.html = argv[++i]; continue; }
@@ -113,6 +115,7 @@ const DESCRIBE = `(el) => {
     visibility: style.visibility,
     display: style.display,
     inViewport: rect.top < innerHeight && rect.bottom > 0 && rect.left < innerWidth && rect.right > 0,
+    scrollY: Math.round(window.scrollY),
     focusStyle: {
       outlineStyle: style.outlineStyle,
       outlineWidth: style.outlineWidth,
@@ -291,9 +294,27 @@ async function audit(url, options) {
     findings.length = 0;
     findings.push(...merged);
 
+    const needsShot = stops.some((stop) => !stop.end
+      && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
+    let shot = null;
+    if (options.shot !== false && needsShot) {
+      try {
+        const size = await page.evaluate(() => ({
+          width: document.documentElement.clientWidth,
+          height: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0, window.innerHeight),
+        }));
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(60);
+        const buffer = await page.screenshot({ fullPage: true, type: 'png' });
+        shot = { dataUrl: 'data:image/png;base64,' + buffer.toString('base64'), width: size.width, height: size.height };
+      } catch (error) {
+        shot = null;
+      }
+    }
+
     return {
       tool: 'focus-audit',
-      version: '1.2.0',
+      version: '1.3.0',
       url,
       startedAt,
       finishedAt: new Date().toISOString(),
@@ -302,6 +323,7 @@ async function audit(url, options) {
       stops,
       findings,
       consoleErrors,
+      shot,
       summary: {
         stops: uniqueStops,
         errors: findings.filter((f) => f.level === 'error').length,
@@ -342,6 +364,44 @@ function renderHtml(result) {
         : finding.selector ? `<p class="sel"><code>${escapeHtml(finding.selector)}</code></p>` : ''}
     </li>`).join('\n');
 
+  const marked = result.stops.filter((stop) => !stop.end && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
+  let shotBlock = '';
+  if (result.shot && marked.length) {
+    const { width: shotW, height: shotH } = result.shot;
+    const pct = (value, total) => Math.min(100, Math.max(0, (value / total) * 100)).toFixed(3);
+    const markers = marked.map((stop, index) => {
+      const warn = !(stop.repeated || stop.zeroSize || stop.offscreen);
+      const invisible = stop.zeroSize || stop.offscreen;
+      const top = Math.max(0.8, Math.min(98, ((stop.rect.y + (stop.scrollY || 0)) / shotH) * 100)).toFixed(3);
+      if (invisible) {
+        // The control has no box on the page (moved off-screen or collapsed), so pin a
+        // chip to the left edge at its vertical position instead of drawing a box.
+        return `<span class="mk off" style="left:0.4%;top:${top}%;width:18px;height:18px"><b>${index + 1}</b></span>`;
+      }
+      const left = pct(stop.rect.x, shotW);
+      const width = pct(Math.max(stop.rect.width, 10), shotW);
+      const height = pct(Math.max(stop.rect.height, 10), shotH);
+      return `<span class="mk${warn ? ' warn' : ''}" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%"><b>${index + 1}</b></span>`;
+    }).join('');
+    const legend = marked.map((stop, index) => {
+      const warn = !(stop.repeated || stop.zeroSize || stop.offscreen);
+      const issues = [];
+      if (stop.repeated) issues.push('focus loops back here');
+      if (stop.zeroSize || stop.offscreen) issues.push('cannot be seen');
+      if (stop.visibleFocus === false) issues.push('no visible focus style');
+      if (Number(stop.tabindex) > 0) issues.push('tabindex=' + stop.tabindex);
+      return `<li><span class="num${warn ? ' warn' : ''}">${index + 1}</span><span><strong>${escapeHtml(stop.name || stop.tag)}</strong> <code>${escapeHtml(stop.selector)}</code> — ${escapeHtml(issues.join(', '))}</span></li>`;
+    }).join('');
+    shotBlock = `
+  <h2>Where it breaks</h2>
+  <p class="sub">The page as it loaded, with every problem marked. The numbers match the list under the picture.</p>
+  <figure class="shot">
+    <img alt="Screenshot of ${escapeHtml(result.url)} with ${marked.length} keyboard focus problems marked" src="${result.shot.dataUrl}">
+    ${markers}
+  </figure>
+  <ol class="legend">${legend}</ol>`;
+  }
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -376,6 +436,18 @@ function renderHtml(result) {
   .tag{display:inline-block;font:.64rem ui-monospace,monospace;letter-spacing:.05em;text-transform:uppercase;padding:2px 5px;border-radius:3px;margin-right:3px}
   .tag.err{background:#f6d5d1;color:#6c130d}.tag.warn{background:#f8e6c2;color:#6a4404}.tag.info{background:#dbe7f4;color:#123c66}.tag.ok{background:#d5ecdf;color:#145033}
   tr.end td{color:var(--dim);font-style:italic}
+  p.sub{color:var(--dim);margin:-2px 0 12px}
+  figure.shot{position:relative;margin:0 0 14px;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:#fff;line-height:0}
+  figure.shot img{display:block;width:100%;height:auto}
+  .mk{position:absolute;box-sizing:border-box;border:2px solid var(--red);border-radius:3px;background:rgba(200,30,20,.10)}
+  .mk.warn{border-color:var(--amber);background:rgba(190,120,0,.10)}
+  .mk b{position:absolute;top:-10px;left:-10px;display:block;width:18px;height:18px;border-radius:50%;background:var(--red);color:#fff;font:700 11px/18px ui-monospace,monospace;text-align:center}
+  .mk.warn b{background:var(--amber)}
+  .mk.off{border-style:dashed;border-radius:50%;background:rgba(200,30,20,.16)}
+  ol.legend{list-style:none;margin:0 0 4px;padding:0;display:grid;gap:6px;font-size:.85rem}
+  ol.legend li{display:flex;gap:8px;align-items:baseline}
+  ol.legend .num{display:block;width:18px;height:18px;border-radius:50%;background:var(--red);color:#fff;font:700 11px/18px ui-monospace,monospace;text-align:center;flex:none}
+  ol.legend .num.warn{background:var(--amber)}
   footer{margin-top:26px;font-size:.78rem;color:var(--dim)}
 </style>
 </head>
@@ -391,6 +463,7 @@ function renderHtml(result) {
   </div>
   <h2>Findings</h2>
   ${result.findings.length ? `<ul class="findings">${findings}</ul>` : '<p>No findings.</p>'}
+  ${shotBlock}
   <h2>Focus order</h2>
   <table>
     <thead><tr><th scope="col">#</th><th scope="col">Element</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Flags</th></tr></thead>
@@ -428,7 +501,7 @@ async function main() {
   const url = options.url.startsWith('http') || options.url.startsWith('file:') ? options.url : pathToFileURL(options.url).href;
   const result = await audit(url, options);
   printSummary(result, options.quiet);
-  if (options.json) await writeFile(options.json, JSON.stringify(result, null, 2) + '\n');
+  if (options.json) await writeFile(options.json, JSON.stringify({ ...result, shot: undefined }, null, 2) + '\n');
   if (options.html) await writeFile(options.html, renderHtml(result));
   const failed = options.failOn === 'none' ? false
     : options.failOn === 'warning' ? result.summary.errors + result.summary.warnings > 0
