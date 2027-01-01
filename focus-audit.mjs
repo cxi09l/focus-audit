@@ -167,6 +167,7 @@ async function audit(url, options) {
     const seen = new Map();
     let trapped = false;
     let sentinels = 0;
+    let labelledHidden = 0;
     let skipTarget = null;
 
     for (let index = 0; index < options.maxStops; index += 1) {
@@ -190,6 +191,22 @@ async function audit(url, options) {
       const stopKey = `${info.selector}|${info.name}|${info.rect.x},${info.rect.y}`;
       if (seen.has(stopKey)) {
         const first = seen.get(stopKey);
+        const previous = stops[stops.length - 1];
+        const didNotMove = previous && !previous.end && previous.selector === info.selector
+          && previous.name === info.name
+          && previous.rect.x === info.rect.x && previous.rect.y === info.rect.y;
+        if (didNotMove) {
+          // Tab did not move focus at all. On a page whose tab order has run out, focus can
+          // stay where it is; that is the end of the sequence, not a trap.
+          findings.push({
+            level: 'warning',
+            rule: 'tab-stopped',
+            message: `Tab did not move focus after stop ${index}. Either the page has run out of focusable controls, or a script is holding focus on this control; the run stopped here. Worth one manual Tab to tell which.`,
+            selector: info.selector,
+          });
+          stops.push({ order: index + 1, ...info, repeated: true });
+          break;
+        }
         findings.push({
           level: 'error',
           rule: 'focus-trap',
@@ -206,19 +223,25 @@ async function audit(url, options) {
         const el = document.activeElement;
         if (!el || el === document.body) return null;
         el.setAttribute('data-focus-audit-target', '1');
-        const read = () => {
-          const style = getComputedStyle(el);
+        const read = (node) => {
+          const style = getComputedStyle(node);
           return [style.outlineStyle, style.outlineWidth, style.outlineColor, style.boxShadow, style.backgroundColor, style.borderColor, style.color].join('|');
         };
-        const focused = read();
+        // A visually hidden input inside a styled label is a normal pattern: the label is what
+        // the user sees, so read the label too.
+        const label = el.closest('label') || (el.labels && el.labels[0]) || null;
+        const focused = read(el);
+        const labelFocused = label ? read(label) : null;
         el.blur();
-        const blurred = read();
+        const blurred = read(el);
+        const labelBlurred = label ? read(label) : null;
         el.focus();
         el.removeAttribute('data-focus-audit-target');
-        return { focused, blurred };
+        return { focused, blurred, labelFocused, labelBlurred };
       })()`);
 
       const visibleFocus = styles ? styles.focused !== styles.blurred : null;
+      const labelVisibleFocus = styles && styles.labelFocused !== null ? styles.labelFocused !== styles.labelBlurred : null;
       if (index === 0 && info.isSkipLink) {
         skipTarget = await page.evaluate(`(() => {
           const link = document.activeElement;
@@ -233,10 +256,13 @@ async function audit(url, options) {
       // Focus-trap libraries park an empty, zero-size div in the tab order to notice when
       // focus leaves. That is deliberate machinery, not a control the user meets.
       const sentinel = invisible && info.zeroSize && !info.name && info.childCount === 0;
-      stops.push({ order: index + 1, ...info, visibleFocus, sentinel });
+      const hiddenInLabel = invisible && !sentinel && labelVisibleFocus === true;
+      stops.push({ order: index + 1, ...info, visibleFocus, sentinel, hiddenInLabel });
 
       if (sentinel) {
         sentinels += 1;
+      } else if (hiddenInLabel) {
+        labelledHidden += 1;
       } else if (invisible) {
         findings.push({
           level: 'error',
@@ -283,6 +309,13 @@ async function audit(url, options) {
         level: 'info',
         rule: 'not-all-reached',
         message: `${totalFocusable} focusable elements were found in the document, and the run reached ${uniqueStops}. Raise --max-stops, or check whether the rest are hidden behind other content.`,
+      });
+    }
+    if (labelledHidden > 0) {
+      findings.push({
+        level: 'info',
+        rule: 'labelled-hidden-input',
+        message: `${labelledHidden} control${labelledHidden === 1 ? '' : 's'} hidden on purpose (a radio or checkbox inside a styled label) put focus on a label that does show it, so the user can see where focus is. Not reported as a lost cursor.`,
       });
     }
     if (sentinels > 0) {
@@ -366,7 +399,7 @@ async function audit(url, options) {
     findings.length = 0;
     findings.push(...merged);
 
-    const needsShot = stops.some((stop) => !stop.end && !stop.sentinel
+    const needsShot = stops.some((stop) => !stop.end && !stop.sentinel && !stop.hiddenInLabel
       && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
     let shot = null;
     if (options.shot !== false && needsShot) {
@@ -386,7 +419,7 @@ async function audit(url, options) {
 
     return {
       tool: 'focus-audit',
-      version: '1.6.0',
+      version: '1.6.1',
       url,
       startedAt,
       finishedAt: new Date().toISOString(),
@@ -416,6 +449,7 @@ function renderHtml(result) {
     const flags = [];
     if (stop.repeated) flags.push('<span class="tag err">repeat</span>');
     if (stop.sentinel) flags.push('<span class="tag info">sentinel</span>');
+    else if (stop.hiddenInLabel) flags.push('<span class="tag info">label shows focus</span>');
     else if (stop.zeroSize || stop.offscreen) flags.push('<span class="tag err">invisible</span>');
     if (stop.visibleFocus === false) flags.push('<span class="tag warn">no indicator</span>');
     if (Number(stop.tabindex) > 0) flags.push('<span class="tag warn">tabindex</span>');
@@ -437,7 +471,7 @@ function renderHtml(result) {
         : finding.selector ? `<p class="sel"><code>${escapeHtml(finding.selector)}</code></p>` : ''}
     </li>`).join('\n');
 
-  const marked = result.stops.filter((stop) => !stop.end && !stop.sentinel && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
+  const marked = result.stops.filter((stop) => !stop.end && !stop.sentinel && !stop.hiddenInLabel && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
   let shotBlock = '';
   if (result.shot && marked.length) {
     const { width: shotW, height: shotH } = result.shot;
