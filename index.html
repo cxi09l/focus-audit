@@ -136,6 +136,17 @@ jobs:
           fail-on: warning</pre>
     </div>
     <p class="hint">The action writes <code>focus-report.html</code> and <code>focus-report.json</code> to the workspace, and fails the job at the level you choose. On a pull request it also comments the result there, and edits that same comment on later pushes instead of adding another.</p>
+    <h3>Fail only on what you broke</h3>
+    <p class="sub">A page with existing findings should not turn every pull request red. Record them once, then fail on new ones only.</p>
+    <div class="codeblock">
+      <button class="copy" type="button" data-copy="npx github:cxi09l/focus-audit https://staging.example.com --save-baseline focus-baseline.json">Copy</button>
+      <pre><span class="c"># once, against the current code</span>
+npx github:cxi09l/focus-audit https://staging.example.com --save-baseline focus-baseline.json
+
+<span class="c"># from then on, in CI</span>
+npx github:cxi09l/focus-audit https://staging.example.com --baseline focus-baseline.json</pre>
+    </div>
+    <p class="hint">Known findings still print and still appear in the HTML report marked <code>known</code>, but the exit code counts only new ones: <code>errors: 4 (0 new)</code>.</p>
   </section>
 
   <section id="editor">
