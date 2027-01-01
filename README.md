@@ -95,8 +95,17 @@ Results come back twice: as text the model can read, and as `structuredContent` 
 
 ## In CI
 
+The whole workflow, with the comment step that makes this useful on a pull request:
+
 ```yaml
 # .github/workflows/focus.yml
+name: Focus audit
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   focus:
     runs-on: ubuntu-latest
@@ -105,11 +114,15 @@ jobs:
       - uses: cxi09l/focus-audit@v1
         with:
           url: https://staging.example.com
-          fail-on: warning
+          fail-on: error
           report: focus-report.html
 ```
 
-The action writes the HTML and JSON reports to the workspace and exits non-zero at the level you choose, so the job fails with the reason attached. Upload `focus-report.html` as an artifact to read it from the run.
+On a pull request the action posts the result as a comment: the counts, a table of what broke, the selector for each finding and a link to the run. It edits its own previous comment on later pushes instead of adding a new one, so the pull request stays readable.
+
+`pull-requests: write` is what lets it comment. Without it the audit still runs and the job still fails at your level; only the comment is skipped. Set `comment: 'false'` to turn the comment off.
+
+The action writes the HTML and JSON reports to the workspace, so upload `focus-report.html` as an artifact if you want the full report next to the run.
 
 ## Options
 
