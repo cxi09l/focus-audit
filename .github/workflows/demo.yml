@@ -55,3 +55,14 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run the MCP tests (official SDK client over stdio)
         run: node --test test-mcp.mjs
+
+  pr-comment:
+    name: Pull request comment step
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run the comment tests (fake GitHub API)
+        run: node --test test-comment.mjs
