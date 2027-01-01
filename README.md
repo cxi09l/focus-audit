@@ -2,11 +2,15 @@
 
 **See what your keyboard users see.** Focus Audit drives a page in a real browser, presses Tab through it, and reports the things automated accessibility scanners leave to a human: the actual focus order, focus traps, invisible focus, positive `tabindex`, and a missing skip link.
 
+[![Demo](https://github.com/cxi09l/focus-audit/actions/workflows/demo.yml/badge.svg)](https://github.com/cxi09l/focus-audit/actions/workflows/demo.yml) [![Live demo](https://img.shields.io/badge/live%20demo-tab%20through%20a%20broken%20page-1f4e79)](https://cxi09l.github.io/focus-audit/)
+
 ```
 npx github:cxi09l/focus-audit https://example.com --html report.html
 ```
 
 No account, no service, no upload. The page loads in your own headless Chrome and the report is a single HTML file you can open, attach to a ticket or keep as an artifact.
+
+Live demo: [cxi09l.github.io/focus-audit](https://cxi09l.github.io/focus-audit/), a deliberately broken page to tab through and [the report it produces](https://cxi09l.github.io/focus-audit/sample-report.html).
 
 ## Why this exists
 
