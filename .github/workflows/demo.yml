@@ -42,3 +42,16 @@ jobs:
         run: |
           test "${{ steps.audit.outcome }}" = "failure" || { echo "expected the audit to fail on the broken page"; exit 1; }
           node -e "const r=require('./bad-report.json'); console.log('errors', r.summary.errors, 'warnings', r.summary.warnings); if (r.summary.errors < 2) { console.error('expected at least 2 errors'); process.exit(1); }"
+
+  mcp-server:
+    name: MCP server answers a real client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run the MCP tests (official SDK client over stdio)
+        run: node --test test-mcp.mjs
