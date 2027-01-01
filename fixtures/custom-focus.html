@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Custom focus style — Focus Audit fixture</title>
+<style>
+  body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#16202a;background:#fbfcfd}
+  header,main{max-width:720px;margin:auto;padding:18px 22px}
+  .skip{position:absolute;left:8px;top:-60px;background:#123;color:#fff;padding:10px}
+  .skip:focus{top:8px}
+  a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #1a5fd0;outline-offset:2px}
+  .pill{border:1px solid #9aa;border-radius:6px;padding:6px 10px;background:#fff}
+  .pill:focus{outline:none;background:#fff3c4;border-color:#7a5b00}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<main id="main" tabindex="-1">
+  <h1>Custom focus indicator</h1>
+  <p><button class="pill" type="button" id="one">First action</button></p>
+  <p><button class="pill" type="button" id="two">Second action</button></p>
+  <p><a href="#main">Back to top</a></p>
+</main>
+</body>
+</html>
