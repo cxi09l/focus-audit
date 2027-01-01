@@ -120,7 +120,7 @@ npx github:cxi09l/focus-audit https://example.com --fail-on warning</pre>
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cxi09l/focus-audit@v1.5.1
+      - uses: cxi09l/focus-audit@v1.6.0
         with:
           url: https://staging.example.com
           fail-on: warning">Copy</button>
@@ -130,12 +130,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cxi09l/focus-audit@v1.5.1
+      - uses: cxi09l/focus-audit@v1.6.0
         with:
           url: https://staging.example.com
           fail-on: warning</pre>
     </div>
     <p class="hint">The action writes <code>focus-report.html</code> and <code>focus-report.json</code> to the workspace, and fails the job at the level you choose. On a pull request it also comments the result there, and edits that same comment on later pushes instead of adding another.</p>
+  </section>
+
+  <section id="editor">
+    <h2>In your editor</h2>
+    <p class="sub">A VS Code extension runs the same audit and puts every finding in Problems, one per rule and control, with the selector in the message. Audit a URL, or right-click an HTML file and pick it from the menu.</p>
+    <div class="codeblock">
+      <button class="copy" type="button" data-copy="code --install-extension focus-audit-vscode-0.1.0.vsix">Copy</button>
+      <pre><span class="c"># download the .vsix from the latest release, then</span>
+code --install-extension focus-audit-vscode-0.1.0.vsix</pre>
+    </div>
+    <p class="hint">Source and build steps in <a href="https://github.com/cxi09l/focus-audit/tree/main/vscode">vscode/</a>. It needs Chrome and Node 20 on your PATH.</p>
   </section>
 
   <section id="agents">
