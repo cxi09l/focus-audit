@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus audit — file:///workspace/focus-audit/fixtures/bad.html</title>
+<style>
+  :root{color-scheme:light;--ink:#12222e;--dim:#4c6373;--rule:#c9d6de;--paper:#f4f7f9;--panel:#fff;--blue:#1b4f8a;--red:#a5231b;--amber:#8a5b06;--green:#1f6b43;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,sans-serif}
+  *{box-sizing:border-box}body{margin:0}
+  main{max-width:1080px;margin:auto;padding:26px clamp(16px,4vw,40px) 50px}
+  h1{font-size:clamp(1.7rem,3.6vw,2.5rem);letter-spacing:-.04em;line-height:1.1;margin:0 0 4px}
+  h2{font-size:1.2rem;letter-spacing:-.02em;margin:26px 0 10px}
+  .url{font:.8rem ui-monospace,Consolas,monospace;color:var(--dim);overflow-wrap:anywhere;margin:0 0 18px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px}
+  .card{background:var(--panel);border:1px solid var(--rule);border-radius:9px;padding:10px 12px}
+  .card b{display:block;font-size:1.5rem;line-height:1.1}
+  .card span{font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+  .card.err b{color:var(--red)}.card.warn b{color:var(--amber)}
+  ul.findings{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .finding{background:var(--panel);border:1px solid var(--rule);border-left-width:4px;border-radius:8px;padding:9px 12px}
+  .finding.error{border-left-color:var(--red)}.finding.warning{border-left-color:var(--amber)}.finding.info{border-left-color:var(--blue)}
+  .finding p{margin:0 0 2px}.finding .rule{font:.68rem ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+  .finding .sel{font-size:.78rem;color:var(--dim);display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  .finding .sel code{background:#eef3f6;border:1px solid var(--rule);border-radius:3px;padding:1px 4px;font-size:.74rem}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--rule);border-radius:9px;overflow:hidden;font-size:.86rem}
+  th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--rule);vertical-align:top}
+  th{font:.68rem ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);background:#eef3f6}
+  tr:last-child td{border-bottom:0}
+  td.n{font-weight:700;color:var(--dim);width:34px}
+  td.meta{color:var(--dim);font-size:.8rem;white-space:nowrap}
+  code{font:.82rem ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+  .tag{display:inline-block;font:.64rem ui-monospace,monospace;letter-spacing:.05em;text-transform:uppercase;padding:2px 5px;border-radius:3px;margin-right:3px}
+  .tag.err{background:#f6d5d1;color:#6c130d}.tag.warn{background:#f8e6c2;color:#6a4404}.tag.info{background:#dbe7f4;color:#123c66}.tag.ok{background:#d5ecdf;color:#145033}
+  tr.end td{color:var(--dim);font-style:italic}
+  footer{margin-top:26px;font-size:.78rem;color:var(--dim)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Focus audit</h1>
+  <p class="url">file:///workspace/focus-audit/fixtures/bad.html · 2027-01-01 01:29:48 UTC · focus-audit 1.0.0</p>
+  <div class="cards">
+    <div class="card"><span>Tab stops</span><b>10</b></div>
+    <div class="card err"><span>Errors</span><b>2</b></div>
+    <div class="card warn"><span>Warnings</span><b>3</b></div>
+    <div class="card"><span>Focusable</span><b>12</b></div>
+  </div>
+  <h2>Findings</h2>
+  <ul class="findings"><li class="finding warning">
+      <p class="rule">no-focus-indicator</p>
+      <p>8 controls showed no change in outline, shadow, border or background when focused. Heuristic: an indicator drawn with pseudo-elements can be missed.</p>
+      <p class="sel"><code>#first</code> <code>#later</code> <code>html &gt; body &gt; header &gt; nav &gt; a:nth-of-type(1)</code> <code>html &gt; body &gt; header &gt; nav &gt; a:nth-of-type(2)</code> <code>#menu-open</code> <code>#search</code> <span>+2 more</span></p>
+    </li>
+<li class="finding warning">
+      <p class="rule">positive-tabindex</p>
+      <p>2 controls use a positive tabindex, which forces them out of document order.</p>
+      <p class="sel"><code>#first</code> <code>#later</code></p>
+    </li>
+<li class="finding error">
+      <p class="rule">invisible-focus</p>
+      <p>Focus lands on a control that cannot be seen (moved off-screen). A keyboard user loses the cursor here.</p>
+      <p class="sel"><code>html &gt; body &gt; main &gt; p:nth-of-type(2) &gt; a</code></p>
+    </li>
+<li class="finding error">
+      <p class="rule">focus-trap</p>
+      <p>Tab cycled back to this control after 2 stops, so focus is looping inside a 2-control cycle. Anything outside the loop cannot be reached from the keyboard.</p>
+      <p class="sel"><code>#trap-a</code></p>
+    </li>
+<li class="finding warning">
+      <p class="rule">skip-link-missing</p>
+      <p>The first Tab stop is &quot;Filter&quot;, not a skip link, so keyboard users must pass every navigation item on every page.</p>
+      <p class="sel"><code>#first</code></p>
+    </li></ul>
+  <h2>Focus order</h2>
+  <table>
+    <thead><tr><th scope="col">#</th><th scope="col">Element</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Flags</th></tr></thead>
+    <tbody><tr>
+      <td class="n">1</td>
+      <td><code>#first</code></td>
+      <td>Filter</td>
+      <td class="meta">button</td>
+      <td><span class="tag warn">no indicator</span> <span class="tag warn">tabindex</span></td>
+    </tr>
+<tr>
+      <td class="n">2</td>
+      <td><code>#later</code></td>
+      <td>Sort by date</td>
+      <td class="meta">button</td>
+      <td><span class="tag warn">no indicator</span> <span class="tag warn">tabindex</span></td>
+    </tr>
+<tr>
+      <td class="n">3</td>
+      <td><code>html &gt; body &gt; header &gt; nav &gt; a:nth-of-type(1)</code></td>
+      <td>Dashboard</td>
+      <td class="meta">a</td>
+      <td><span class="tag warn">no indicator</span></td>
+    </tr>
+<tr>
+      <td class="n">4</td>
+      <td><code>html &gt; body &gt; header &gt; nav &gt; a:nth-of-type(2)</code></td>
+      <td>Invoices</td>
+      <td class="meta">a</td>
+      <td><span class="tag warn">no indicator</span></td>
+    </tr>
+<tr>
+      <td class="n">5</td>
+      <td><code>#menu-open</code></td>
+      <td>Menu</td>
+      <td class="meta">button</td>
+      <td><span class="tag warn">no indicator</span></td>
+    </tr>
+<tr>
+      <td class="n">6</td>
+      <td><code>html &gt; body &gt; main &gt; p:nth-of-type(2) &gt; a</code></td>
+      <td>Hidden but focusable</td>
+      <td class="meta">a</td>
+      <td><span class="tag err">invisible</span> <span class="tag warn">no indicator</span> <span class="tag info">off-screen</span></td>
+    </tr>
+<tr>
+      <td class="n">7</td>
+      <td><code>#search</code></td>
+      <td>Search invoices</td>
+      <td class="meta">input:search</td>
+      <td><span class="tag warn">no indicator</span></td>
+    </tr>
+<tr>
+      <td class="n">8</td>
+      <td><code>#trap-a</code></td>
+      <td>Trap A</td>
+      <td class="meta">button</td>
+      <td><span class="tag warn">no indicator</span></td>
+    </tr>
+<tr>
+      <td class="n">9</td>
+      <td><code>#trap-b</code></td>
+      <td>Trap B</td>
+      <td class="meta">button</td>
+      <td><span class="tag warn">no indicator</span></td>
+    </tr>
+<tr>
+      <td class="n">10</td>
+      <td><code>#trap-a</code></td>
+      <td>Trap A</td>
+      <td class="meta">button</td>
+      <td><span class="tag err">repeat</span></td>
+    </tr></tbody>
+  </table>
+  <footer>Generated by focus-audit. Tab order is what this browser met on this load; dynamic content can differ. Focus indicators are judged by a style comparison, which can miss indicators drawn with pseudo-elements.</footer>
+</main>
+</body>
+</html>
