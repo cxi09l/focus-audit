@@ -90,6 +90,33 @@ test('the JSON report is complete and the HTML report is self-contained', async 
   assert.ok(!/<script\b/.test(html), 'no scripts in the report');
 });
 
+test('the HTML report marks each problem on a screenshot of the page', async () => {
+  const { code, report, html } = await audit('bad.html');
+  assert.equal(code, 1);
+  assert.ok(report.shot === undefined, 'the JSON file stays small: no base64 inside');
+  assert.match(html, /<h2>Where it breaks<\/h2>/);
+  assert.match(html, /src="data:image\/png;base64,/);
+  const markers = html.match(/class="mk/g) || [];
+  assert.equal(markers.length, 10, 'one marker per problem stop');
+  assert.match(html, /<ol class="legend">/);
+  assert.match(html, /focus loops back here/, 'the trap marker explains itself');
+  assert.match(html, /cannot be seen/, 'the off-screen stop is in the legend');
+});
+
+test('--no-shot writes the report without a screenshot', async () => {
+  const { code, html } = await audit('bad.html', ['--no-shot']);
+  assert.equal(code, 1);
+  assert.doesNotMatch(html, /data:image\/png;base64/);
+  assert.doesNotMatch(html, /Where it breaks/);
+});
+
+test('a clean page gets no marker section at all', async () => {
+  const { code, html } = await audit('good.html');
+  assert.equal(code, 0);
+  assert.doesNotMatch(html, /Where it breaks/);
+  assert.doesNotMatch(html, /data:image\/png;base64/, 'no screenshot is taken when there is nothing to mark');
+});
+
 test('two runs of the same page produce the same order', async () => {
   const first = await audit('good.html');
   const second = await audit('good.html');
