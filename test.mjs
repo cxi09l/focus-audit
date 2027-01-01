@@ -212,3 +212,31 @@ test('an unknown option fails loudly', () => {
   assert.equal(result.code, 2);
   assert.match(result.stderr, /Unknown option: --nope/);
 });
+
+test('a baseline turns known findings into non-failing ones', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'focus-audit-'));
+  const base = path.join(dir, 'baseline.json');
+  const first = await audit('bad.html', ['--save-baseline', base]);
+  assert.equal(first.code, 1, 'the first run still fails on its own findings');
+  const baseline = JSON.parse(await readFile(base, 'utf8'));
+  assert.equal(baseline.tool, 'focus-audit');
+  assert.ok(baseline.findings.length >= 3, JSON.stringify(baseline.findings));
+
+  const second = await audit('bad.html', ['--baseline', base]);
+  assert.equal(second.code, 0, second.stdout);
+  assert.equal(second.report.summary.newErrors, 0);
+  assert.equal(second.report.summary.knownErrors, second.report.summary.errors);
+  assert.match(second.stdout, /\[known\]/);
+  assert.match(second.stdout, /new/);
+  assert.match(second.html, /known-tag/);
+});
+
+test('a baseline does not hide a finding that is new', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'focus-audit-'));
+  const base = path.join(dir, 'good-baseline.json');
+  const good = await audit('good.html', ['--save-baseline', base]);
+  assert.equal(good.code, 0);
+  const worse = await audit('bad.html', ['--baseline', base]);
+  assert.equal(worse.code, 1, 'a page that got worse still fails');
+  assert.ok(worse.report.summary.newErrors > 0);
+});
