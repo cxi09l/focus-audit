@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RTL example — Focus Audit fixture</title>
+<style>
+  :root { color-scheme: light }
+  body { margin: 0; font: 16px/1.5 system-ui, "Segoe UI", Tahoma, sans-serif; color: #111; background: #fff }
+  a, button, input { font: inherit }
+  :focus-visible { outline: 3px solid #1f4e79; outline-offset: 2px }
+
+  .skip {
+    position: absolute;
+    top: 8px;
+    right: 8px;               /* right edge, the start side in an RTL page */
+    background: #111;
+    color: #fff;
+    padding: 6px 10px;
+    border-radius: 6px;
+    text-decoration: none;
+  }
+
+  header nav { display: flex; gap: 8px; justify-content: flex-start; padding: 12px 16px; border-bottom: 1px solid #ddd }
+  /* default flex direction in an RTL container already lays items out right to left,
+     which matches the DOM order and therefore the tab order */
+  header nav a { padding: 6px 10px; border: 1px solid #ccc; border-radius: 6px; color: #111; text-decoration: none }
+
+  main { padding: 24px 16px; max-width: 640px; margin: 0 auto }
+  label { display: block; margin: 14px 0 4px }
+  input { padding: 8px 10px; border: 1px solid #bbb; border-radius: 6px; width: 100%; box-sizing: border-box }
+  button { padding: 8px 14px; border: 1px solid #bbb; border-radius: 6px; background: #f4f4f4; margin-top: 12px }
+</style>
+</head>
+<body>
+  <a class="skip" href="#main">تخطَّ إلى المحتوى</a>
+  <header>
+    <nav aria-label="التنقل الرئيسي">
+      <a href="#home">الرئيسية</a>
+      <a href="#products">المنتجات</a>
+      <a href="#about">من نحن</a>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <h1>طلب جديد</h1>
+    <p>هذه صفحة عربية سليمة: ترتيب التنقل من اليمين إلى اليسار مثل ترتيب القراءة، ورابط التخطي على اليمين.</p>
+    <form>
+      <label for="name">الاسم</label>
+      <input id="name" name="name" autocomplete="name">
+      <label for="phone">رقم الجوال</label>
+      <input id="phone" name="phone" inputmode="tel">
+      <button type="submit">إرسال الطلب</button>
+    </form>
+  </main>
+</body>
+</html>
