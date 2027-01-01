@@ -207,7 +207,8 @@ async function audit(url, options) {
           const id = (link.getAttribute('href') || '').slice(1);
           const node = id ? document.getElementById(id) : null;
           if (!node) return null;
-          return { id, main: node.tagName === 'MAIN' || node.getAttribute('role') === 'main' || node.hasAttribute('tabindex') };
+          const focusable = node.matches('a[href],button,input,select,textarea,summary,[tabindex],[contenteditable="true"]') && !node.disabled;
+          return { id, focusable, tag: node.tagName.toLowerCase() };
         })()`);
       }
       const invisible = info.zeroSize || info.offscreen || info.visibility === 'hidden' || Number(info.opacity) === 0 || info.display === 'none';
@@ -243,6 +244,8 @@ async function audit(url, options) {
     if (first && first.isSkipLink) {
       if (!skipTarget) {
         findings.push({ level: 'warning', rule: 'skip-link-target', message: 'The first focusable element is an in-page link, but its target is missing or not focusable.', selector: first.selector });
+      } else if (!skipTarget.focusable) {
+        findings.push({ level: 'warning', rule: 'skip-link-target', message: `The skip link points at a <${skipTarget.tag}> without tabindex, so following it moves the tab start but leaves focus on the link itself. Add tabindex="-1" to the target.`, selector: first.selector });
       }
     } else if (first) {
       findings.push({
