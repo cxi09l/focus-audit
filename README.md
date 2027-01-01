@@ -87,6 +87,26 @@ Focus audit: file:///…/fixtures/bad.html
   ERROR focus-trap: Tab cycled back to this control after 2 stops …
 ```
 
+## In the editor (VS Code)
+
+The `vscode/` folder holds a VS Code extension. It runs the same audit and puts each finding in Problems, one per rule and control, with the selector in the message.
+
+- **Focus Audit: Audit a URL** asks for a URL (defaults to `http://localhost:3000`).
+- **Focus Audit: Audit this HTML file** works from the editor or the explorer context menu.
+- **Focus Audit: Open the last HTML report** opens the report the run wrote.
+
+Build it from source:
+
+```bash
+cd vscode
+npm install
+npm run compile
+npx @vscode/vsce package --no-dependencies
+code --install-extension focus-audit-vscode-0.1.0.vsix
+```
+
+It needs Chrome or Chromium and Node 20 on `PATH`, because by default it runs the published tool through `npx`. Point `focusAudit.command` at `node` and `focusAudit.commandArgs` at a local `focus-audit.mjs` to use a checkout instead.
+
 ## For coding agents (MCP)
 
 Focus Audit ships an MCP server, so an agent writing UI can audit what it just wrote and fix it in the same session. Four tools: `audit_url` (a dev server or any URL), `audit_html` (markup you are still writing, no server needed), `audit_file` (a build output), and `fix_guide` (the exact change for a rule it reported).
