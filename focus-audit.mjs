@@ -129,6 +129,13 @@ const DESCRIBE = `(el) => {
     insideDialog: Boolean(el.closest('dialog[open],[role="dialog"],[aria-modal="true"]')),
     isSkipLink: el.tagName === 'A' && (el.getAttribute('href') || '').startsWith('#'),
     childCount: el.children.length,
+    childBox: (() => {
+      for (const child of el.children) {
+        const r = child.getBoundingClientRect();
+        if (r.width > 1 && r.height > 1) return { width: Math.round(r.width), height: Math.round(r.height) };
+      }
+      return null;
+    })(),
   };
 }`;
 
@@ -168,6 +175,7 @@ async function audit(url, options) {
     let trapped = false;
     let sentinels = 0;
     let labelledHidden = 0;
+    let inlineWithBoxCount = 0;
     let skipTarget = null;
 
     for (let index = 0; index < options.maxStops; index += 1) {
@@ -257,12 +265,17 @@ async function audit(url, options) {
       // focus leaves. That is deliberate machinery, not a control the user meets.
       const sentinel = invisible && info.zeroSize && !info.name && info.childCount === 0;
       const hiddenInLabel = invisible && !sentinel && labelVisibleFocus === true;
-      stops.push({ order: index + 1, ...info, visibleFocus, sentinel, hiddenInLabel });
+      // An inline anchor wrapping a block child reports a 0x0 box, but the browser draws the
+      // focus ring around the child, so the user does see it.
+      const inlineWithBox = invisible && !sentinel && !hiddenInLabel && info.zeroSize && Boolean(info.childBox);
+      stops.push({ order: index + 1, ...info, visibleFocus, sentinel, hiddenInLabel, inlineWithBox });
 
       if (sentinel) {
         sentinels += 1;
       } else if (hiddenInLabel) {
         labelledHidden += 1;
+      } else if (inlineWithBox) {
+        inlineWithBoxCount += 1;
       } else if (invisible) {
         findings.push({
           level: 'error',
@@ -309,6 +322,13 @@ async function audit(url, options) {
         level: 'info',
         rule: 'not-all-reached',
         message: `${totalFocusable} focusable elements were found in the document, and the run reached ${uniqueStops}. Raise --max-stops, or check whether the rest are hidden behind other content.`,
+      });
+    }
+    if (inlineWithBoxCount > 0) {
+      findings.push({
+        level: 'info',
+        rule: 'inline-wrapper-focus',
+        message: `${inlineWithBoxCount} focusable element${inlineWithBoxCount === 1 ? '' : 's'} reported a 0x0 box but wrap visible content (an inline anchor around a block, common in navigation). The browser draws the focus ring around that content, so this is not a lost cursor.`,
       });
     }
     if (labelledHidden > 0) {
@@ -399,7 +419,7 @@ async function audit(url, options) {
     findings.length = 0;
     findings.push(...merged);
 
-    const needsShot = stops.some((stop) => !stop.end && !stop.sentinel && !stop.hiddenInLabel
+    const needsShot = stops.some((stop) => !stop.end && !stop.sentinel && !stop.hiddenInLabel && !stop.inlineWithBox
       && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
     let shot = null;
     if (options.shot !== false && needsShot) {
@@ -419,7 +439,7 @@ async function audit(url, options) {
 
     return {
       tool: 'focus-audit',
-      version: '1.6.1',
+      version: '1.6.2',
       url,
       startedAt,
       finishedAt: new Date().toISOString(),
@@ -450,6 +470,7 @@ function renderHtml(result) {
     if (stop.repeated) flags.push('<span class="tag err">repeat</span>');
     if (stop.sentinel) flags.push('<span class="tag info">sentinel</span>');
     else if (stop.hiddenInLabel) flags.push('<span class="tag info">label shows focus</span>');
+    else if (stop.inlineWithBox) flags.push('<span class="tag info">inline wrapper</span>');
     else if (stop.zeroSize || stop.offscreen) flags.push('<span class="tag err">invisible</span>');
     if (stop.visibleFocus === false) flags.push('<span class="tag warn">no indicator</span>');
     if (Number(stop.tabindex) > 0) flags.push('<span class="tag warn">tabindex</span>');
@@ -471,7 +492,7 @@ function renderHtml(result) {
         : finding.selector ? `<p class="sel"><code>${escapeHtml(finding.selector)}</code></p>` : ''}
     </li>`).join('\n');
 
-  const marked = result.stops.filter((stop) => !stop.end && !stop.sentinel && !stop.hiddenInLabel && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
+  const marked = result.stops.filter((stop) => !stop.end && !stop.sentinel && !stop.hiddenInLabel && !stop.inlineWithBox && (stop.repeated || stop.zeroSize || stop.offscreen || stop.visibleFocus === false || Number(stop.tabindex) > 0));
   let shotBlock = '';
   if (result.shot && marked.length) {
     const { width: shotW, height: shotH } = result.shot;
@@ -591,7 +612,8 @@ function printSummary(result, quiet) {
       if (stop.end) { lines.push(`  ${String(stop.order).padStart(2)}. (end of document)`); continue; }
       const flags = [];
       if (stop.repeated) flags.push('repeat');
-      if (stop.zeroSize || stop.offscreen) flags.push('invisible');
+      if ((stop.zeroSize || stop.offscreen) && !stop.sentinel && !stop.hiddenInLabel && !stop.inlineWithBox) flags.push('invisible');
+      if (stop.inlineWithBox) flags.push('inline wrapper');
       if (stop.visibleFocus === false) flags.push('no indicator');
       if (Number(stop.tabindex) > 0) flags.push(`tabindex=${stop.tabindex}`);
       lines.push(`  ${String(stop.order).padStart(2)}. ${stop.name || stop.tag} — ${stop.selector}${flags.length ? ' [' + flags.join(', ') + ']' : ''}`);
