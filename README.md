@@ -173,6 +173,7 @@ Nothing is clicked and nothing is submitted, so the run reflects the page as it 
 
 - Focus inside iframes is not followed; the report counts the frames it skipped.
 - The focus-indicator check is a heuristic. Indicators drawn with pseudo-elements or canvas can be missed, and the report says so rather than guessing.
+- Two things are deliberately not reported as bugs: a control that slides into view on focus is judged after its transition, and the empty zero-size element that focus-trap libraries park in the tab order is counted as a sentinel and mentioned at info level instead of being called a lost cursor.
 - One browser, one viewport, one load. Dynamic content can change the order between runs.
 - It is not a replacement for axe or for testing with a real screen reader. It covers the sequence those tools leave to you.
 
