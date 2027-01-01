@@ -4,6 +4,8 @@
 
 [![Demo](https://github.com/cxi09l/focus-audit/actions/workflows/demo.yml/badge.svg)](https://github.com/cxi09l/focus-audit/actions/workflows/demo.yml) [![Live demo](https://img.shields.io/badge/live%20demo-tab%20through%20a%20broken%20page-1f4e79)](https://cxi09l.github.io/focus-audit/)
 
+![Focus Audit pressing Tab through a broken page and listing what it found](demo.gif)
+
 ```
 npx github:cxi09l/focus-audit https://example.com --html report.html
 ```
