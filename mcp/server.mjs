@@ -22,7 +22,7 @@ import { z } from 'zod';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(here, '..', 'focus-audit.mjs');
-const VERSION = '1.6.1';
+const VERSION = '1.6.2';
 const MAX_STOPS_DEFAULT = 60;
 const RUN_TIMEOUT_MS = 180_000;
 
@@ -255,6 +255,7 @@ server.registerTool(
         'iframes-not-audited',
         'focus-sentinels',
         'labelled-hidden-input',
+        'inline-wrapper-focus',
         'tab-stopped',
         'page-status',
       ]).describe('The rule name from an audit finding'),
@@ -401,6 +402,16 @@ const GUIDES = {
     '',
     'Worth a look only if the number is large or they appear outside a dialog: then a component may',
     'be leaving stray tabindex="0" elements behind.',
+  ].join('\n'),
+
+  'inline-wrapper-focus': [
+    'inline-wrapper-focus (not a bug)',
+    '',
+    'The focusable element reports a 0x0 box but wraps visible content, typically an inline anchor',
+    'around an absolutely positioned heading in a navigation bar. The browser draws the focus ring',
+    'around that content, so the user does see where focus is.',
+    '',
+    'Worth a look only if the content inside the wrapper is itself invisible.',
   ].join('\n'),
 
   'tab-stopped': [
