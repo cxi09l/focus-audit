@@ -1,0 +1,13 @@
+{
+  "name": "focus-audit",
+  "version": "1.0.0",
+  "description": "Keyboard focus auditing for web pages: focus order, traps, invisible focus, positive tabindex and skip links.",
+  "type": "module",
+  "bin": { "focus-audit": "./focus-audit.mjs" },
+  "scripts": { "test": "node --test test.mjs" },
+  "dependencies": { "playwright-core": "^1.49.0" },
+  "engines": { "node": ">=20" },
+  "keywords": ["accessibility", "a11y", "keyboard", "focus", "wcag", "testing", "cli"],
+  "license": "MIT",
+  "files": ["focus-audit.mjs", "README.md", "LICENSE"]
+}
