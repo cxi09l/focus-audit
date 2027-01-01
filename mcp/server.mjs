@@ -22,7 +22,7 @@ import { z } from 'zod';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(here, '..', 'focus-audit.mjs');
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const MAX_STOPS_DEFAULT = 60;
 const RUN_TIMEOUT_MS = 180_000;
 
@@ -253,6 +253,7 @@ server.registerTool(
         'rtl-skip-link-side',
         'not-all-reached',
         'iframes-not-audited',
+        'focus-sentinels',
         'page-status',
       ]).describe('The rule name from an audit finding'),
     },
@@ -387,6 +388,17 @@ const GUIDES = {
     'Focus inside iframes is not followed, so a frame that swallows Tab looks like the end of the page.',
     '',
     'Handle iframes by auditing the framed page on its own URL, and by giving each iframe a title.',
+  ].join('\n'),
+
+  'focus-sentinels': [
+    'focus-sentinels (scope note, not a bug)',
+    '',
+    'An empty, zero-size element is in the tab order. Focus-trap libraries (react-focus-lock,',
+    'focus-trap, and the dialog primitives built on them) add these to notice when focus leaves a',
+    'dialog. They are invisible on purpose and nothing to fix.',
+    '',
+    'Worth a look only if the number is large or they appear outside a dialog: then a component may',
+    'be leaving stray tabindex="0" elements behind.',
   ].join('\n'),
 
   'page-status': [
