@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFile, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const root = import.meta.dirname;
+const cli = path.join(root, 'focus-audit.mjs');
+
+function run(args) {
+  const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd: root });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+async function audit(fixture, extra = []) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'focus-audit-'));
+  const json = path.join(dir, 'report.json');
+  const html = path.join(dir, 'report.html');
+  const result = run([path.join('fixtures', fixture), '--json', json, '--html', html, ...extra]);
+  const report = JSON.parse(await readFile(json, 'utf8'));
+  return { ...result, report, html: await readFile(html, 'utf8') };
+}
+
+const rules = (report) => report.findings.map((finding) => finding.rule);
+
+test('a well-built page passes with a skip link and a complete order', async () => {
+  const { code, report } = await audit('good.html');
+  assert.equal(code, 0);
+  assert.equal(report.summary.errors, 0);
+  assert.equal(report.summary.warnings, 0);
+  assert.equal(report.summary.stops, 8);
+  assert.equal(report.totalFocusable, 8);
+  assert.equal(report.stops[0].isSkipLink, true);
+  assert.equal(report.stops[0].name, 'Skip to main content');
+  assert.deepEqual(report.stops.slice(0, 8).map((stop) => stop.tag), ['a', 'a', 'a', 'button', 'a', 'input', 'button', 'a']);
+});
+
+test('a broken page reports the trap, the invisible stop, the missing skip link and the tabindex override', async () => {
+  const { code, report } = await audit('bad.html');
+  assert.equal(code, 1);
+  const found = rules(report);
+  for (const rule of ['focus-trap', 'invisible-focus', 'skip-link-missing', 'positive-tabindex', 'no-focus-indicator']) {
+    assert.ok(found.includes(rule), `expected ${rule} in ${found.join(', ')}`);
+  }
+  assert.equal(report.summary.errors, 2);
+  const tabindex = report.findings.find((finding) => finding.rule === 'positive-tabindex');
+  assert.deepEqual(tabindex.selectors, ['#first', '#later']);
+  const indicators = report.findings.find((finding) => finding.rule === 'no-focus-indicator');
+  assert.equal(indicators.selectors.length, 8);
+  const names = report.stops.map((stop) => stop.name);
+  assert.ok(names.indexOf('Filter') < names.indexOf('Dashboard'), 'tabindex=1 pulled Filter ahead of the nav');
+  const trap = report.findings.find((finding) => finding.rule === 'focus-trap');
+  assert.match(trap.message, /2-control cycle/);
+});
+
+test('a custom focus indicator is not reported as missing', async () => {
+  const { code, report } = await audit('custom-focus.html');
+  assert.equal(code, 0);
+  assert.equal(report.summary.errors, 0);
+  assert.equal(report.summary.warnings, 0);
+  assert.ok(!rules(report).includes('no-focus-indicator'));
+});
+
+test('--fail-on decides what breaks a build', async () => {
+  const warnings = await audit('warnings.html');
+  assert.equal(warnings.code, 0, 'warnings do not fail by default');
+  assert.equal(warnings.report.summary.errors, 0);
+  assert.ok(warnings.report.summary.warnings >= 2);
+  assert.ok(rules(warnings.report).includes('skip-link-missing'));
+
+  const strict = await audit('warnings.html', ['--fail-on', 'warning']);
+  assert.equal(strict.code, 1);
+
+  const off = await audit('bad.html', ['--fail-on', 'none']);
+  assert.equal(off.code, 0);
+});
+
+test('the JSON report is complete and the HTML report is self-contained', async () => {
+  const { report, html } = await audit('bad.html');
+  for (const key of ['tool', 'version', 'url', 'startedAt', 'finishedAt', 'totalFocusable', 'stops', 'findings', 'summary']) {
+    assert.ok(key in report, `missing ${key}`);
+  }
+  assert.equal(report.tool, 'focus-audit');
+  assert.match(report.url, /^file:\/\//);
+  assert.ok(html.startsWith('<!doctype html>'));
+  assert.match(html, /focus-trap/);
+  assert.ok(!/src="https?:/.test(html), 'no remote scripts');
+  assert.ok(!/<link\b/.test(html), 'no external stylesheet');
+  assert.ok(!/<script\b/.test(html), 'no scripts in the report');
+});
+
+test('two runs of the same page produce the same order', async () => {
+  const first = await audit('good.html');
+  const second = await audit('good.html');
+  assert.deepEqual(first.report.stops.map((stop) => stop.selector), second.report.stops.map((stop) => stop.selector));
+  assert.deepEqual(first.report.stops.map((stop) => stop.name), second.report.stops.map((stop) => stop.name));
+});
+
+test('--help explains the tool without a URL', () => {
+  const result = run(['--help']);
+  assert.equal(result.code, 0);
+  assert.match(result.stdout, /Focus Audit/);
+  assert.match(result.stdout, /--fail-on/);
+});
+
+test('an unknown option fails loudly', () => {
+  const result = run(['fixtures/good.html', '--nope']);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /Unknown option: --nope/);
+});
