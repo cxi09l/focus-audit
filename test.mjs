@@ -97,6 +97,19 @@ test('two runs of the same page produce the same order', async () => {
   assert.deepEqual(first.report.stops.map((stop) => stop.name), second.report.stops.map((stop) => stop.name));
 });
 
+test('a skip link whose target cannot take focus is reported', async () => {
+  const { code, report } = await audit('skip-link-nonfocusable.html');
+  assert.equal(code, 0, 'a broken skip target is a warning, not an error');
+  const finding = report.findings.find((item) => item.rule === 'skip-link-target');
+  assert.ok(finding, `expected skip-link-target in ${rules(report).join(', ')}`);
+  assert.match(finding.message, /tabindex/);
+});
+
+test('a skip link to a focusable main is not reported', async () => {
+  const { report } = await audit('good.html');
+  assert.ok(!rules(report).includes('skip-link-target'));
+});
+
 test('--help explains the tool without a URL', () => {
   const result = run(['--help']);
   assert.equal(result.code, 0);
