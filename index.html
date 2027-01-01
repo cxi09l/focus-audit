@@ -97,7 +97,7 @@ footer a{color:var(--dim)}
     <p class="sub">The two example pages are real pages, served from this site. One is built correctly, the other has the mistakes this tool exists to catch.</p>
     <ol class="steps">
       <li><div><b>Open the broken example and press Tab.</b><p>The first stop is a button pulled forward by <code>tabindex="1"</code>. Later the focus vanishes onto an off-screen link, then gets stuck cycling between two buttons.</p></div></li>
-      <li><div><b>Read its report.</b><p>Two errors and three warnings, the full focus order, and the exact selector of each problem.</p></div></li>
+      <li><div><b>Read its report.</b><p>Two errors and three warnings, the full focus order, and the page itself with every problem marked where it happens.</p></div></li>
       <li><div><b>Run it on your own page.</b><p>One command against any URL you can reach, including a preview deployment.</p></div></li>
     </ol>
   </section>
@@ -119,7 +119,7 @@ npx github:cxi09l/focus-audit https://example.com --fail-on warning</pre>
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cxi09l/focus-audit@v1.2.0
+      - uses: cxi09l/focus-audit@v1.3.0
         with:
           url: https://staging.example.com
           fail-on: warning">Copy</button>
@@ -129,7 +129,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cxi09l/focus-audit@v1.2.0
+      - uses: cxi09l/focus-audit@v1.3.0
         with:
           url: https://staging.example.com
           fail-on: warning</pre>
