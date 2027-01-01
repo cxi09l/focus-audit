@@ -33,8 +33,15 @@ const cleanReport = {
 };
 
 describe('comment body', () => {
-  test('carries the marker so the next run can find and update it', () => {
-    assert.ok(buildComment(brokenReport).startsWith(MARKER));
+  test('carries a marker that survives GitHub storage, so the next run updates it', () => {
+    const body = buildComment(brokenReport);
+    assert.ok(body.startsWith(MARKER));
+    assert.match(body, /Focus Audit checks focus order/);
+    // GitHub strips HTML comments from stored bodies, so the body must still be
+    // recognizable without them.
+    const stored = body.replace(/<!--[\s\S]*?-->/g, '');
+    assert.ok(stored.includes(MARKER));
+    assert.ok(stored.includes('Focus Audit checks focus order'));
   });
 
   test('states the counts, the rules and the selectors', () => {
@@ -112,6 +119,13 @@ describe('posting to the GitHub API', () => {
     const post = calls.find((call) => call.method === 'POST');
     assert.ok(post, 'POST happened');
     assert.match(JSON.parse(post.body).body, /Keyboard focus audit/);
+  });
+
+  test('finds its previous comment even after GitHub strips HTML comments', async () => {
+    comments = comments.map((comment) => ({
+      ...comment,
+      body: comment.body.replace(/<!--[\s\S]*?-->/g, ''),
+    }));
   });
 
   test('updates the same comment on the next run instead of adding another', async () => {
