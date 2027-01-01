@@ -9,7 +9,7 @@
  *
  * Exit code: 1 when findings reach the --fail-on level (default: error), else 0.
  */
-import { writeFile } from 'node:fs/promises';
+import { writeFile, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
@@ -44,6 +44,8 @@ function parseArgs(argv) {
     if (arg === '--json') { options.json = argv[++i]; continue; }
     if (arg === '--html') { options.html = argv[++i]; continue; }
     if (arg === '--fail-on') { options.failOn = argv[++i]; continue; }
+    if (arg === '--baseline') { options.baseline = argv[++i]; continue; }
+    if (arg === '--save-baseline') { options.saveBaseline = argv[++i]; continue; }
     if (arg === '--timeout') { options.timeout = Number(argv[++i]); continue; }
     if (arg.startsWith('--')) throw new Error(`Unknown option: ${arg}`);
     rest.push(arg);
@@ -439,7 +441,7 @@ async function audit(url, options) {
 
     return {
       tool: 'focus-audit',
-      version: '1.6.2',
+      version: '1.7.0',
       url,
       startedAt,
       finishedAt: new Date().toISOString(),
@@ -484,8 +486,8 @@ function renderHtml(result) {
     </tr>`;
   }).join('\n');
 
-  const findings = result.findings.map((finding) => `<li class="finding ${finding.level}">
-      <p class="rule">${escapeHtml(finding.rule)}</p>
+  const findings = result.findings.map((finding) => `<li class="finding ${finding.level}${finding.known ? ' known' : ''}">
+      <p class="rule">${escapeHtml(finding.rule)}${finding.known ? ' <span class="known-tag">known</span>' : ''}</p>
       <p>${escapeHtml(finding.message)}</p>
       ${finding.selectors
         ? `<p class="sel">${finding.selectors.slice(0, 6).map((selector) => `<code>${escapeHtml(selector)}</code>`).join(' ')}${finding.selectors.length > 6 ? ` <span>+${finding.selectors.length - 6} more</span>` : ''}</p>`
@@ -603,10 +605,33 @@ function renderHtml(result) {
 </html>`;
 }
 
+function findingKey(finding) {
+  const message = String(finding.message || '').replace(/[0-9]+/g, '#');
+  const selector = finding.selector || (finding.selectors || []).join('|');
+  return `${finding.level}:${finding.rule}:${selector}:${message}`;
+}
+
+function applyBaseline(result, baseline) {
+  const known = new Set(baseline.findings || []);
+  for (const finding of result.findings) {
+    finding.key = findingKey(finding);
+    finding.known = known.has(finding.key);
+  }
+  const pick = (level, isKnown) => result.findings.filter((finding) => finding.level === level && Boolean(finding.known) === isKnown).length;
+  result.summary.knownErrors = pick('error', true);
+  result.summary.newErrors = pick('error', false);
+  result.summary.knownWarnings = pick('warning', true);
+  result.summary.newWarnings = pick('warning', false);
+  result.baselineApplied = true;
+  return result;
+}
+
 function printSummary(result, quiet) {
   const lines = [];
   lines.push(`Focus audit: ${result.url}`);
-  lines.push(`  stops: ${result.summary.stops} · focusable in DOM: ${result.totalFocusable} · errors: ${result.summary.errors} · warnings: ${result.summary.warnings}`);
+  const errors = result.baselineApplied ? `${result.summary.errors} (${result.summary.newErrors} new)` : `${result.summary.errors}`;
+  const warnings = result.baselineApplied ? `${result.summary.warnings} (${result.summary.newWarnings} new)` : `${result.summary.warnings}`;
+  lines.push(`  stops: ${result.summary.stops} · focusable in DOM: ${result.totalFocusable} · errors: ${errors} · warnings: ${warnings}`);
   if (!quiet) {
     for (const stop of result.stops) {
       if (stop.end) { lines.push(`  ${String(stop.order).padStart(2)}. (end of document)`); continue; }
@@ -619,7 +644,7 @@ function printSummary(result, quiet) {
       lines.push(`  ${String(stop.order).padStart(2)}. ${stop.name || stop.tag} — ${stop.selector}${flags.length ? ' [' + flags.join(', ') + ']' : ''}`);
     }
   }
-  for (const finding of result.findings) lines.push(`  ${finding.level.toUpperCase()} ${finding.rule}: ${finding.message}`);
+  for (const finding of result.findings) lines.push(`  ${finding.known ? '[known] ' : ''}${finding.level.toUpperCase()} ${finding.rule}: ${finding.message}`);
   console.log(lines.join('\n'));
 }
 
@@ -629,12 +654,23 @@ async function main() {
   if (!options.url) { console.log(HELP); process.exit(2); }
   const url = options.url.startsWith('http') || options.url.startsWith('file:') ? options.url : pathToFileURL(options.url).href;
   const result = await audit(url, options);
+  if (options.baseline) {
+    const baseline = JSON.parse(await readFile(options.baseline, 'utf8'));
+    applyBaseline(result, baseline);
+  }
   printSummary(result, options.quiet);
+  if (options.saveBaseline) {
+    const keys = result.findings.map((finding) => finding.key || findingKey(finding));
+    const payload = { tool: 'focus-audit', version: '1.7.0', url: result.url, generated: new Date().toISOString(), findings: keys };
+    await writeFile(options.saveBaseline, JSON.stringify(payload, null, 2) + '\n');
+  }
   if (options.json) await writeFile(options.json, JSON.stringify({ ...result, shot: undefined }, null, 2) + '\n');
   if (options.html) await writeFile(options.html, renderHtml(result));
+  const errors = result.baselineApplied ? result.summary.newErrors : result.summary.errors;
+  const warnings = result.baselineApplied ? result.summary.newWarnings : result.summary.warnings;
   const failed = options.failOn === 'none' ? false
-    : options.failOn === 'warning' ? result.summary.errors + result.summary.warnings > 0
-      : result.summary.errors > 0;
+    : options.failOn === 'warning' ? errors + warnings > 0
+      : errors > 0;
   process.exit(failed ? 1 : 0);
 }
 
