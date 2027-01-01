@@ -1,6 +1,6 @@
 {
   "name": "focus-audit",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Keyboard focus auditing for web pages: focus order, traps, invisible focus, positive tabindex and skip links. CLI, GitHub Action and MCP server for coding agents.",
   "type": "module",
   "bin": {
@@ -30,7 +30,8 @@
     "mcp",
     "ai-agents",
     "github-action",
-    "pull-request"
+    "pull-request",
+    "vscode-extension"
   ],
   "license": "MIT",
   "files": [
