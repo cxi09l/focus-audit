@@ -116,6 +116,7 @@ const DESCRIBE = `(el) => {
     display: style.display,
     inViewport: rect.top < innerHeight && rect.bottom > 0 && rect.left < innerWidth && rect.right > 0,
     scrollY: Math.round(window.scrollY),
+    dir: style.direction,
     focusStyle: {
       outlineStyle: style.outlineStyle,
       outlineWidth: style.outlineWidth,
@@ -157,6 +158,7 @@ async function audit(url, options) {
     const status = response ? response.status() : null;
     await page.waitForTimeout(150);
     const totalFocusable = await page.evaluate(FOCUSABLES);
+    const pageDir = await page.evaluate(() => getComputedStyle(document.documentElement).direction || 'ltr');
     const iframes = await page.evaluate(() => document.querySelectorAll('iframe').length);
 
     const stops = [];
@@ -271,6 +273,50 @@ async function audit(url, options) {
       findings.push({ level: 'error', rule: 'page-status', message: `The page answered with HTTP ${status}.` });
     }
 
+    // Reading order: in a right-to-left page the tab order should run right to left in a row,
+    // and the other way round for a left-to-right page. A row that runs the other way is a
+    // layout flip (row-reverse, float, absolute positioning) that keyboard users meet backwards.
+    const laidOut = stops.filter((stop) => !stop.end && stop.rect.width > 0 && stop.rect.x >= 0 && stop.dir);
+    const runs = [];
+    let run = [];
+    for (const stop of laidOut) {
+      const previous = run[run.length - 1];
+      if (previous && Math.abs(stop.rect.y - previous.rect.y) <= 10 && stop.dir === previous.dir) {
+        run.push(stop);
+      } else {
+        if (run.length) runs.push(run);
+        run = [stop];
+      }
+    }
+    if (run.length) runs.push(run);
+
+    for (const row of runs) {
+      if (row.length < 3) continue;
+      const direction = row[0].dir;
+      const xs = row.map((stop) => stop.rect.x);
+      const leftToRight = xs.every((x, index) => index === 0 || x > xs[index - 1] + 4);
+      const rightToLeft = xs.every((x, index) => index === 0 || x < xs[index - 1] - 4);
+      const reversed = (direction === 'rtl' && leftToRight) || (direction === 'ltr' && rightToLeft);
+      if (!reversed) continue;
+      findings.push({
+        level: 'warning',
+        rule: 'reading-order-reversed',
+        message: `${row.length} controls in one row of this ${direction === 'rtl' ? 'right-to-left' : 'left-to-right'} page are tabbed ${leftToRight ? 'left to right' : 'right to left'}, against the reading direction. Keyboard users meet the row backwards, and screen readers announce it in the opposite order to the layout.`,
+        selector: row[0].selector,
+        selectors: row.map((stop) => stop.selector),
+      });
+    }
+
+    const firstStop = stops.find((stop) => !stop.end);
+    if (pageDir === 'rtl' && firstStop && firstStop.isSkipLink && firstStop.rect.x >= 0 && firstStop.rect.x < 48) {
+      findings.push({
+        level: 'warning',
+        rule: 'rtl-skip-link-side',
+        message: 'The skip link sits on the left edge of a right-to-left page, so it appears at the end of the line instead of the start. In RTL it belongs on the right.',
+        selector: firstStop.selector,
+      });
+    }
+
     const merged = [];
     const grouped = new Map();
     for (const finding of findings) {
@@ -314,7 +360,7 @@ async function audit(url, options) {
 
     return {
       tool: 'focus-audit',
-      version: '1.3.0',
+      version: '1.4.0',
       url,
       startedAt,
       finishedAt: new Date().toISOString(),
