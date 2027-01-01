@@ -66,6 +66,33 @@ Focus audit: file:///…/fixtures/bad.html
   ERROR focus-trap: Tab cycled back to this control after 2 stops …
 ```
 
+## For coding agents (MCP)
+
+Focus Audit ships an MCP server, so an agent writing UI can audit what it just wrote and fix it in the same session. Four tools: `audit_url` (a dev server or any URL), `audit_html` (markup you are still writing, no server needed), `audit_file` (a build output), and `fix_guide` (the exact change for a rule it reported).
+
+Claude Code:
+
+```bash
+claude mcp add focus-audit -- npx -y --package github:cxi09l/focus-audit focus-audit-mcp
+```
+
+Any client that reads `.mcp.json` (Cursor, Claude Desktop, VS Code):
+
+```json
+{
+  "mcpServers": {
+    "focus-audit": {
+      "command": "npx",
+      "args": ["-y", "--package", "github:cxi09l/focus-audit", "focus-audit-mcp"]
+    }
+  }
+}
+```
+
+Then a prompt like "audit http://localhost:3000 for keyboard focus problems and fix what you find" has something to call. `skills/focus-audit/SKILL.md` in this repo is a ready-made skill that tells the agent the loop: audit, read the rule, fix the source, audit again, report the before and after counts.
+
+Results come back twice: as text the model can read, and as `structuredContent` with the findings, the tab order and the report path, for clients that want the data.
+
 ## In CI
 
 ```yaml
