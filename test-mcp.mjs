@@ -99,9 +99,10 @@ describe('auditing through the MCP server', () => {
     const result = await client.callTool({ name: 'audit_html', arguments: { html } });
     assert.notEqual(result.isError, true, textOf(result));
     const text = textOf(result);
-    assert.match(text, /focus-trap/);
+    assert.match(text, /tab-stopped/, 'Tab never leaves the first button, so the run stops there');
     assert.match(text, /no-focus-indicator/);
-    assert.equal(result.structuredContent.summary.errors >= 1, true);
+    assert.ok(result.structuredContent.summary.warnings >= 1);
+    assert.ok(result.structuredContent.findings.some((finding) => finding.rule === 'tab-stopped'));
   });
 
   test('a bad target comes back as a tool error, not a crash', async () => {
