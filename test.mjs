@@ -181,6 +181,18 @@ test('a hidden radio inside a label that shows focus is not a lost cursor', asyn
   assert.equal(report.findings.some((finding) => finding.rule === 'invisible-focus'), false);
 });
 
+test('an inline anchor around an absolutely positioned block is not a lost cursor', async () => {
+  const { code, report } = await audit('inline-anchor.html');
+  assert.equal(code, 0);
+  assert.equal(report.summary.errors, 0, JSON.stringify(report.findings));
+  const anchors = report.stops.filter((stop) => stop.inlineWithBox);
+  assert.equal(anchors.length, 2);
+  assert.ok(anchors[0].childBox.width > 1, 'the child has a real box, which is what the ring follows');
+  assert.equal(report.findings.some((finding) => finding.rule === 'invisible-focus'), false);
+  const info = report.findings.find((finding) => finding.rule === 'inline-wrapper-focus');
+  assert.ok(info, 'the pattern is explained at info level');
+});
+
 test('two runs of the same page produce the same order', async () => {
   const first = await audit('good.html');
   const second = await audit('good.html');
