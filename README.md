@@ -176,8 +176,31 @@ The action writes the HTML and JSON reports to the workspace, so upload `focus-r
 | `--timeout MS` | `30000` | Page load timeout |
 | `--quiet` | off | Print findings only, not every stop |
 | `--no-shot` | off | Do not embed a page screenshot in the HTML report |
+| `--save-baseline FILE` | – | Write this run's findings to a baseline file |
+| `--baseline FILE` | – | Report findings already in that baseline as known, and do not fail on them |
 
 Exit codes: `0` clean at the chosen level, `1` findings at that level, `2` the tool could not run (bad option, no browser, page failed to load).
+
+## Baselines: fail only on what you broke
+
+A page that already has ten findings should not turn every pull request red. Record them once, then fail only on what is new:
+
+```bash
+# once, on the current code
+npx github:cxi09l/focus-audit https://staging.example.com --save-baseline focus-baseline.json
+
+# in CI, from then on
+npx github:cxi09l/focus-audit https://staging.example.com --baseline focus-baseline.json
+```
+
+```
+Focus audit: https://staging.example.com
+  stops: 60 · focusable in DOM: 215 · errors: 4 (0 new) · warnings: 2 (1 new)
+  [known] ERROR invisible-focus: Focus lands on a control that cannot be seen (moved off-screen). ...
+  WARNING skip-link-missing: The first Tab stop is "Filter", not a skip link, ...
+```
+
+Findings are matched by rule, selector and message (digits ignored), so counts can change without breaking the match. The HTML report marks known findings the same way, and the exit code counts only new ones. Re-run `--save-baseline` after you fix things, so fixed findings drop out of the baseline instead of lingering in it.
 
 ## How it works
 
