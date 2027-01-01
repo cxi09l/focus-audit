@@ -22,7 +22,7 @@ import { z } from 'zod';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(here, '..', 'focus-audit.mjs');
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const MAX_STOPS_DEFAULT = 60;
 const RUN_TIMEOUT_MS = 180_000;
 
